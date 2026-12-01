@@ -663,7 +663,7 @@ JavaScript 编辑器 2.0.0 2,112,383 bytes    570DDD4B8340DB4D4F7B8A7F5959C903D2
 - 每轮重建 runFrame 目标、复用编辑器 iframe 会话，修复第二次断点失效/卡住。
 - 单步只显示源码行，自动跳过运行器内部行。
 
-## EPUB 编辑器（1.0.38 / EPUB 阅读器 0.8.15）
+## EPUB 编辑器（1.0.39 / EPUB 阅读器 0.8.16）
 
 - `epub-editor` 1.0.7：解包 EPUB 编辑 XHTML/CSS/OPF/NCX，实时 HTML 预览，重新打包保存。
 - 修复编辑内容未写回 ZIP；切换文件保留未保存修改；CSS 修改实时反映到正文预览。
@@ -698,12 +698,13 @@ JavaScript 编辑器 2.0.0 2,112,383 bytes    570DDD4B8340DB4D4F7B8A7F5959C903D2
 - 1.0.36 整书字体：宋体/黑体/楷体/仿宋等预设，一键应用或清除；发布包附带 GPL-3.0 LICENSE。
 - 1.0.37 字体同时写入 OPF 元数据；阅读器 0.8.15 读取该元数据并应用到分页正文。
 - 1.0.38 编辑器预览/文档模式默认字体对齐阅读器默认字体（微软雅黑栈）。
+- 1.0.39 纠正方向：阅读器默认正文改为跟随编辑器默认衬线字体；自定义字体仍走 OPF 元数据。
 - EPUB 阅读器工具栏新增「编辑 EPUB」，内嵌整书编辑器；保存后经 `host.workspace.save` 写回原文件并重新载入。
 - 编辑器外壳 1.3.0 支持 `.epub`，路由到 EPUB 编辑器插件，项目内双击 EPUB 即可编辑。
 
 ```text
-EPUB 编辑器 1.0.38  184,676 bytes  DB5CBA601C67E82B9EBA0745E849962CDFA21C56CA569CD92B0A14139865CCE1
-EPUB 阅读器 0.8.15  415,535 bytes  1F1B5122157B34FEDFAB3F2E5D1441408867E49052ECA0025DEF813496058259
+EPUB 编辑器 1.0.39  184,687 bytes  CB463ABE76B07B2685AE48874320A76AFB80F883C9FE0CA7791CB3D959F04BB6
+EPUB 阅读器 0.8.16  415,575 bytes  B82557DEC4DE12EB6A71C3CDF5C930FDA389D786A195BDEB9627F037EA1D0FDC
 编辑器外壳 1.3.1    24,374 bytes  4BECBCD6ADFB44B905A07C84607FD01BEB5902CDF31EE059C469D44BD82B63B2
 ```
 
