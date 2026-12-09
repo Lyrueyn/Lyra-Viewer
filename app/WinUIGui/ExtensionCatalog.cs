@@ -173,7 +173,7 @@ namespace WinUIGui
                     {
                         Sidebar = true, NavLabel = "EPUB", Glyph = "\uE82D", Title = "EPUB 阅读",
                         Description = "打开 EPUB 文件不复制；添加 EPUB 文件会复制到书库并可在这里看到。",
-                        OpenLabel = "打开 EPUB 文件", AddLabel = "＋ 添加 EPUB 文件",
+                        OpenLabel = "打开 EPUB 文件", AddLabel = "＋ 添加 EPUB 文件", NewLabel = "＋ 新建 EPUB",
                         AuthorFallback = "本地 EPUB", Cover = "first-page", Order = 10, Metadata = "epub",
                     },
                     "pdf" => new LibrarySpec

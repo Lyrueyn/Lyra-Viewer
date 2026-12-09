@@ -5,7 +5,10 @@ using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Security;
+using System.Text;
 using System.Threading.Tasks;
 using Windows.Storage.Pickers;
 
@@ -132,6 +135,11 @@ namespace WinUIGui
         {
             try
             {
+                if (_def.Info.FileTypes.Any(t => string.Equals(t, ".epub", StringComparison.OrdinalIgnoreCase)))
+                {
+                    await CreateEpubBookAsync();
+                    return;
+                }
                 if (IsProjectMode)
                 {
                     var folder = await PickFolderAsync();
@@ -171,6 +179,113 @@ namespace WinUIGui
             catch (Exception ex) { StatusText.Text = "新建失败：" + ex.Message; }
         }
         
+        private async Task CreateEpubBookAsync()
+        {
+            var titleBox = new TextBox
+            {
+                Text = "新建书籍",
+                PlaceholderText = "书名",
+                SelectionStart = 0,
+                SelectionLength = 4,
+            };
+            var dialog = new ContentDialog
+            {
+                Title = "新建 EPUB 书籍",
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock { Text = "书籍会创建在书库目录，之后可在编辑器中改元数据和章节。", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Gray) },
+                        titleBox,
+                    },
+                },
+                PrimaryButtonText = "创建",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            string title = titleBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(title)) title = "未命名书籍";
+            string safe = new string(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray()).Trim();
+            if (string.IsNullOrWhiteSpace(safe)) safe = "未命名书籍";
+            string dir = ExtensionLibraryService.LibraryDir(_def.Info.Id);
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, safe + ".epub");
+            int n = 2;
+            while (File.Exists(path)) path = Path.Combine(dir, safe + "-" + n++ + ".epub");
+            File.WriteAllBytes(path, BuildNewEpub(title));
+            var item = ExtensionLibraryService.AddLinkedFile(_def, path);
+            Refresh();
+            StatusText.Text = "已新建：" + item.Title;
+            OpenPath(item.Path);
+        }
+
+        /// <summary>
+        /// 生成一本最小可用的 EPUB 3：mimetype 必须第一条且不压缩，OPF/nav/一章正文/CSS。
+        /// 之后由编辑扩展继续增删章节和元数据。
+        /// </summary>
+        private static byte[] BuildNewEpub(string title)
+        {
+            string safeTitle = SecurityElement.Escape(title) ?? "未命名书籍";
+            string bookId = "urn:uuid:" + Guid.NewGuid().ToString("D");
+            string modified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+            {
+                AddZipText(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+                AddZipText(zip, "META-INF/container.xml",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                    "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n" +
+                    "  <rootfiles><rootfile full-path=\"OEBPS/package.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles>\n" +
+                    "</container>\n");
+                AddZipText(zip, "OEBPS/package.opf",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                    "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\" xml:lang=\"zh-CN\">\n" +
+                    "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
+                    "    <dc:identifier id=\"bookid\">" + bookId + "</dc:identifier>\n" +
+                    "    <dc:title>" + safeTitle + "</dc:title>\n" +
+                    "    <dc:creator>本地作者</dc:creator>\n" +
+                    "    <dc:language>zh-CN</dc:language>\n" +
+                    "    <meta property=\"dcterms:modified\">" + modified + "</meta>\n" +
+                    "  </metadata>\n" +
+                    "  <manifest>\n" +
+                    "    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n" +
+                    "    <item id=\"chapter1\" href=\"text/chapter1.xhtml\" media-type=\"application/xhtml+xml\"/>\n" +
+                    "    <item id=\"style\" href=\"styles/style.css\" media-type=\"text/css\"/>\n" +
+                    "  </manifest>\n" +
+                    "  <spine><itemref idref=\"chapter1\"/></spine>\n" +
+                    "</package>\n");
+                AddZipText(zip, "OEBPS/nav.xhtml",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                    "<!DOCTYPE html>\n" +
+                    "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"zh-CN\" lang=\"zh-CN\">\n" +
+                    "  <head><title>目录</title><link rel=\"stylesheet\" type=\"text/css\" href=\"styles/style.css\"/></head>\n" +
+                    "  <body><nav epub:type=\"toc\" id=\"toc\"><h1>目录</h1><ol><li><a href=\"text/chapter1.xhtml\">第一章</a></li></ol></nav></body>\n" +
+                    "</html>\n");
+                AddZipText(zip, "OEBPS/text/chapter1.xhtml",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                    "<!DOCTYPE html>\n" +
+                    "<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"zh-CN\" lang=\"zh-CN\">\n" +
+                    "  <head><title>第一章</title><link rel=\"stylesheet\" type=\"text/css\" href=\"../styles/style.css\"/></head>\n" +
+                    "  <body><h1>第一章</h1><p>在这里开始写正文。</p></body>\n" +
+                    "</html>\n");
+                AddZipText(zip, "OEBPS/styles/style.css",
+                    "body { font-family: \"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"SimSun\", serif; line-height: 1.9; margin: 2em; }\n" +
+                    "h1 { font-size: 1.6em; margin: 0 0 1em; }\n" +
+                    "p { margin: 0 0 1em; text-indent: 2em; }\n");
+            }
+            return ms.ToArray();
+        }
+
+        private static void AddZipText(ZipArchive zip, string path, string text, CompressionLevel level = CompressionLevel.Optimal)
+        {
+            var entry = zip.CreateEntry(path, level);
+            using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+            writer.Write(text);
+        }
+
         private async Task<Windows.Storage.StorageFolder?> PickFolderAsync()
         {
             var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
