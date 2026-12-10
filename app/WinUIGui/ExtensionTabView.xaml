@@ -47,7 +47,14 @@
             <TextBlock x:Name="DescriptionText" Foreground="#9BA0A5" FontSize="12" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Style="{StaticResource LibPrimaryBtn}"/>
+            <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Style="{StaticResource LibPrimaryBtn}">
+                <Button.Resources>
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                </Button.Resources>
+            </Button>
             <Button x:Name="AddFileBtn" Click="AddFile_Click" Style="{StaticResource LibSoftBtn}"/>
             <Button x:Name="NewFileBtn" Click="NewFile_Click" Style="{StaticResource LibSoftBtn}" Visibility="Collapsed"/>
             <ToggleButton x:Name="ManageToggle" Content="管理" IsChecked="False" Click="ManageToggle_Click"
@@ -60,8 +67,9 @@
                   ItemClick="LibraryGrid_ItemClick" RightTapped="LibraryGrid_RightTapped" Padding="0,0,0,16">
             <GridView.ItemTemplate>
                 <DataTemplate>
-                    <StackPanel Width="170" Spacing="6" Margin="0,0,14,16">
-                        <Border Width="170" Height="210" CornerRadius="12" Background="#101B27"
+                    <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="8" Margin="0,0,14,16">
+                    <StackPanel Width="204" Spacing="7">
+                        <Border Width="204" Height="280" CornerRadius="10" Background="#101B27"
                                 BorderBrush="#223447" BorderThickness="1">
                             <Grid>
                                 <TextBlock Text="📄" FontSize="42" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -83,6 +91,7 @@
                         <TextBlock Text="{Binding Author}" Foreground="#8FA8BD" FontSize="11"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
+                    </Border>
                 </DataTemplate>
             </GridView.ItemTemplate>
         </GridView>

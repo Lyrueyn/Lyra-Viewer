@@ -209,7 +209,14 @@
                 <Button Content="检查更新" Click="CheckUpdateBtn_Click" Style="{StaticResource TopPill}"
                         ToolTipService.ToolTip="从 GitHub 检查新版本并自动下载安装"/>
                 <Button Content="打开视频" Click="OpenBtn_Click" Style="{StaticResource TopPrimary}"
-                        ToolTipService.ToolTip="直接打开本地视频播放（不复制到视频库）"/>
+                        ToolTipService.ToolTip="直接打开本地视频播放（不复制到视频库）">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                    </Button.Resources>
+                </Button>
                 <Button Content="＋ 添加视频" Click="AddVideoBtn_Click" Style="{StaticResource TopPill}"
                         ToolTipService.ToolTip="复制到视频库并登记（可在首页看到；日期用文件创建时间；简介可编辑）"/>
             </StackPanel>
@@ -292,9 +299,10 @@
                 <!-- 首页：视频卡片网格 -->
                 <GridView x:Name="CardGrid" SelectionMode="None" IsItemClickEnabled="True" CanReorderItems="True" AllowDrop="True"
                           ItemClick="Card_ItemClick" Margin="16,12" Padding="0,0,0,16"
-                          Visibility="Visible">
+                          HorizontalAlignment="Center" MaxWidth="1900" Visibility="Visible">
                     <GridView.Header>
-                        <Grid Margin="4,8,4,20">
+                        <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16" Margin="4,8,4,20">
+                        <Grid>
                             <StackPanel Spacing="5">
                                 <TextBlock Text="视频库" FontSize="28" FontWeight="SemiBold">
                                     <TextBlock.Foreground>
@@ -308,9 +316,10 @@
                             </StackPanel>
                             <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#0BFFFFFF"
                                     BorderBrush="#18A9D7FF" BorderThickness="1" CornerRadius="12" Padding="12,6">
-                                <TextBlock Text="LYRA COLLECTION" Foreground="#6F91A8" FontSize="9" CharacterSpacing="160"/>
+                                <TextBlock Text="LOCAL LIBRARY" Foreground="#6F91A8" FontSize="10" CharacterSpacing="140"/>
                             </Border>
                         </Grid>
+                        </Border>
                     </GridView.Header>
                     <GridView.ItemTemplate>
                         <DataTemplate>
@@ -390,9 +399,9 @@
                                 <TextBlock Text="粘贴链接 → 解析 → 选画质 → 下载；B站登录 Cookie 可解锁 1080P+ / 4K" Foreground="#7F99AE" FontSize="11"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button Content="📂 打开下载文件夹" Click="OpenDownloadDir_Click" AutomationProperties.AutomationId="OpenDownloadDirBtn"
-                                        Style="{StaticResource DlSecondaryBtn}"/>
-                                <Button Content="🔄 刷新任务" Click="RefreshDl_Click" Style="{StaticResource DlSecondaryBtn}"/>
+                                <Button Click="OpenDownloadDir_Click" AutomationProperties.AutomationId="OpenDownloadDirBtn"
+                                        Style="{StaticResource DlSecondaryBtn}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8B7;" FontSize="12"/><TextBlock Text="打开下载文件夹" VerticalAlignment="Center"/></StackPanel></Button>
+                                <Button Click="RefreshDl_Click" Style="{StaticResource DlSecondaryBtn}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE72C;" FontSize="12"/><TextBlock Text="刷新任务" VerticalAlignment="Center"/></StackPanel></Button>
                             </StackPanel>
                         </Grid>
 
@@ -400,7 +409,15 @@
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <TextBox x:Name="UrlBox" Width="920" Height="38" Style="{StaticResource DlTextBoxStyle}"
                                      PlaceholderText="粘贴视频链接（B站 / YouTube 等）"/>
-                            <Button Content="🔍 解析" Click="ParseBtn_Click" Style="{StaticResource DlPrimaryBtn}" Height="38" MinWidth="96"/>
+                            <Button Click="ParseBtn_Click" Style="{StaticResource DlPrimaryBtn}" Height="38" MinWidth="96">
+                                <Button.Resources>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                                </Button.Resources>
+                                <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE721;" FontSize="12"/><TextBlock Text="解析" VerticalAlignment="Center"/></StackPanel>
+                            </Button>
                         </StackPanel>
                         </StackPanel>
                         </Border>
@@ -414,7 +431,9 @@
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <TextBlock Text="清晰度" Foreground="{StaticResource DlMuted}" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox x:Name="FormatCombo" Width="220" Style="{StaticResource DlComboStyle}" DisplayMemberPath="Label"/>
-                                    <Button Content="⬇ 开始下载" Click="DownloadBtn_Click" Style="{StaticResource DlPrimaryBtn}"/>
+                                    <Button Click="DownloadBtn_Click" Style="{StaticResource DlPrimaryBtn}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE896;" FontSize="12"/><TextBlock Text="开始下载" VerticalAlignment="Center"/></StackPanel>
+                                </Button>
                                 </StackPanel>
                                 <StackPanel x:Name="PageRow" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
                                     <TextBlock Text="分P" Foreground="{StaticResource DlMuted}" FontSize="12" VerticalAlignment="Center"/>
@@ -464,17 +483,23 @@
                                          PlaceholderText="SESSDATA=xxxxxx; bili_jct=xxxxxx; ...（也可以只粘贴 SESSDATA 的值）"
                                          Style="{StaticResource DlTextBoxStyle}" FontSize="12" Padding="10,8"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="💾 保存 Cookie" Click="CookieSave_Click" AutomationProperties.AutomationId="CookieSaveBtn"
-                                            Style="{StaticResource DlPrimaryBtn}"/>
+                                    <Button Click="CookieSave_Click" AutomationProperties.AutomationId="CookieSaveBtn"
+                                            Style="{StaticResource DlPrimaryBtn}">
+                                        <Button.Resources>
+                                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                                        </Button.Resources>
+                                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE74E;" FontSize="12"/><TextBlock Text="保存 Cookie" VerticalAlignment="Center"/></StackPanel>
+                                    </Button>
                                     <Button Content="从剪贴板粘贴" Click="CookiePaste_Click" AutomationProperties.AutomationId="CookiePasteBtn"
                                             Style="{StaticResource DlSecondaryBtn}"/>
                                     <Button Content="清空" Click="CookieClear_Click" Style="{StaticResource DlSecondaryBtn}"/>
-                                    <Button Content="🔑 自动获取 Cookie" Click="CookieImport_Click" AutomationProperties.AutomationId="CookieImportBtn"
+                                    <Button Click="CookieImport_Click" AutomationProperties.AutomationId="CookieImportBtn"
                                             Style="{StaticResource DlSecondaryBtn}"
                                             ToolTipService.ToolTip="打开内置浏览器登录 B 站，登录成功后自动抓取并保存 Cookie（不需要 Node/Playwright）">
-                                        <Button.Resources>
-                                            <SolidColorBrush x:Key="ButtonForeground" Color="#66CCFF"/>
-                                        </Button.Resources>
+                                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8D7;" FontSize="12"/><TextBlock Text="自动获取 Cookie" VerticalAlignment="Center"/></StackPanel>
                                     </Button>
                                     <Button Content="怎么获取？" Click="CookieHowTo_Click" AutomationProperties.AutomationId="CookieHowToBtn"
                                             Style="{StaticResource DlGhostBtn}"/>
@@ -482,9 +507,11 @@
                                 </StackPanel>
                                 <Border Height="1" Background="{StaticResource DlLine}" Margin="0,2"/>
                                 <StackPanel x:Name="YtCookieRow" Orientation="Horizontal" Spacing="8">
-                                    <Button Content="▶ 登录 YouTube 获取 Cookie" Click="YtCookieLogin_Click"
+                                    <Button Click="YtCookieLogin_Click"
                                             AutomationProperties.AutomationId="YtCookieLoginBtn" Style="{StaticResource DlDangerBtn}"
-                                            ToolTipService.ToolTip="打开内置浏览器登录 Google 账号，自动抓取 YouTube 登录 Cookie（解决 yt-dlp 风控）"/>
+                                            ToolTipService.ToolTip="打开内置浏览器登录 Google 账号，自动抓取 YouTube 登录 Cookie（解决 yt-dlp 风控）">
+                                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" FontSize="12"/><TextBlock Text="登录 YouTube 获取 Cookie" VerticalAlignment="Center"/></StackPanel>
+                                    </Button>
                                     <Button Content="清除 YouTube Cookie" Click="YtCookieClear_Click"
                                             AutomationProperties.AutomationId="YtCookieClearBtn" Style="{StaticResource DlSecondaryBtn}"/>
                                     <TextBlock x:Name="YtCookieStatus" Text="YouTube Cookie：未设置"
@@ -501,8 +528,8 @@
                                 <TextBlock Text="下载任务" Foreground="{StaticResource DlText}" FontSize="16" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="DlTasksCountText" Foreground="{StaticResource DlMuted}" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
                             </StackPanel>
-                            <Button Content="🗑 清空已完成" Click="ClearDl_Click" Style="{StaticResource DlGhostBtn}"
-                                    HorizontalAlignment="Right"/>
+                            <Button Click="ClearDl_Click" Style="{StaticResource DlGhostBtn}"
+                                    HorizontalAlignment="Right"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE74D;" FontSize="12"/><TextBlock Text="清空已完成" VerticalAlignment="Center"/></StackPanel></Button>
                         </Grid>
                         <Grid>
                             <TextBlock x:Name="DlEmptyHint" Text="暂无下载任务 —— 在上方粘贴视频链接，点「解析」开始"
@@ -590,7 +617,14 @@
                                 </TextBlock.Foreground>
                             </TextBlock>
                             <Button Content="＋ 新建合集" Click="NewPlaylist_Click" Style="{StaticResource TopPrimary}"
-                                    HorizontalAlignment="Right" FontSize="11.5" Padding="14,5" CornerRadius="15"/>
+                                    HorizontalAlignment="Right" FontSize="11.5" Padding="14,5" CornerRadius="15">
+                                <Button.Resources>
+                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                    </Button.Resources>
+                            </Button>
                         </Grid>
                         <Border Grid.Row="1" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="14" Padding="8">
                         <ListView x:Name="PlaylistList" SelectionMode="Single" Background="Transparent"
@@ -605,10 +639,10 @@
                                                 <TextBlock Text="{Binding Name}" Foreground="#EAF6FF" FontSize="13.5" FontWeight="SemiBold"/>
                                                 <TextBlock Text="{Binding CountText}" Foreground="#7F99AE" FontSize="10.5"/>
                                             </StackPanel>
-                                            <Button Content="🗑" Tag="{Binding}" Click="PlaylistDelete_Click"
+                                            <Button Tag="{Binding}" Click="PlaylistDelete_Click"
                                                     Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                     Background="#0DFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" Foreground="#8FA8BD"
-                                                    CornerRadius="8" FontSize="12" Padding="0" ToolTipService.ToolTip="删除合集"/>
+                                                    CornerRadius="8" FontSize="12" Padding="0" ToolTipService.ToolTip="删除合集"><FontIcon Glyph="&#xE74D;" FontSize="11"/></Button>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

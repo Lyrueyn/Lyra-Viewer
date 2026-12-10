@@ -1033,7 +1033,7 @@ public sealed partial class MainWindow : Window
         };
         brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 124, 214, 255), Offset = 0 });
         brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 91, 140, 255), Offset = 1 });
-        return new Button
+        var button = new Button
         {
             Content = text,
             Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(20, 255, 107, 134) : Windows.UI.Color.FromArgb(18, 255, 255, 255)),
@@ -1045,6 +1045,14 @@ public sealed partial class MainWindow : Window
             FontSize = 11.5,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         };
+        if (primary)
+        {
+            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 139, 231, 255));
+            button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 91, 140, 255));
+            button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
+            button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
+        }
+        return button;
     }
 
     private UIElement BuildInstalledExtCard(ExtensionCatalog.ExtensionInfo ext)
