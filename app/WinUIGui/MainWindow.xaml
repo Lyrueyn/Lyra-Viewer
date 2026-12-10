@@ -47,7 +47,7 @@
             <Style x:Key="DlPrimaryBtn" TargetType="Button">
                 <Setter Property="Background" Value="{StaticResource Pink}"/>
                 <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="Foreground" Value="#04131F"/>
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Height" Value="34"/>
