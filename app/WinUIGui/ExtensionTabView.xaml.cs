@@ -61,6 +61,7 @@ namespace WinUIGui
                     CoverButtonVisibility = _showActions ? Visibility.Visible : Visibility.Collapsed,
                 }).ToList();
                 LibraryGrid.ItemsSource = cards;
+                LibraryEmptyState.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 StatusText.Text = cards.Count == 0
                     ? "书库还是空的，点「" + _def.Library.AddLabel + "」加入"
                     : (IsProjectMode ? $"共 {cards.Count} 个项目（只记录路径，不复制）" : $"共 {cards.Count} 个文件");

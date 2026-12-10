@@ -86,5 +86,12 @@
                 </DataTemplate>
             </GridView.ItemTemplate>
         </GridView>
+        <StackPanel x:Name="LibraryEmptyState" Grid.Row="2" Visibility="Collapsed" Spacing="10"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
+            <FontIcon Glyph="&#xE82D;" FontSize="40" Foreground="#5B8CFF" HorizontalAlignment="Center"/>
+            <TextBlock Text="书库还是空的" Foreground="#F2FAFF" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBlock Text="打开一本本地文件，或添加文件到书库。新建的 EPUB 也会出现在这里。" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+            <Button Content="＋ 添加文件" Click="AddFile_Click" Style="{StaticResource LibSoftBtn}" HorizontalAlignment="Center"/>
+        </StackPanel>
     </Grid>
 </UserControl>

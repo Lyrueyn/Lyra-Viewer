@@ -274,7 +274,12 @@ public sealed partial class MainWindow : Window
         _cards.Clear();
         foreach (var it in items) _cards.Add(it);
         _cardsLoading = false;
-        try { HomeCountText.Text = items.Count > 0 ? "共 " + items.Count + " 个视频" : ""; } catch { }
+        try
+        {
+            HomeCountText.Text = items.Count > 0 ? "共 " + items.Count + " 个视频" : "";
+            HomeEmptyState.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { }
         // ★ 自动化自测：模拟"把第一张卡片拖到最后"（走和拖拽完全相同的 CollectionChanged → 保存链路）
         try
         {
@@ -383,6 +388,9 @@ public sealed partial class MainWindow : Window
             CollectionsPanel.Visibility = tag == "collections" ? Visibility.Visible : Visibility.Collapsed;
             ExtensionsPanel.Visibility = tag == "extensions" ? Visibility.Visible : Visibility.Collapsed;
             ExtensionTabsHost.Visibility = isExtensionTab ? Visibility.Visible : Visibility.Collapsed;
+            bool home = tag == "home";
+            HomeCountPill.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+            HomeEmptyState.Visibility = home && _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateNavHighlight(tag);   // ★ 以前只切面板、没切颜色 → "首页"永远是粉色
             if (tag == "collections") LoadPlaylistsAsync();
             if (tag == "extensions") RefreshExtensionsPage();

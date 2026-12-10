@@ -184,7 +184,7 @@
                 </Border>
             </StackPanel>
             <!-- ★ 首页视频总数（不再只显示 30 个；有多少显示多少） -->
-            <Border Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#0BFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,4">
+            <Border x:Name="HomeCountPill" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#0BFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,4">
                 <TextBlock x:Name="HomeCountText" Foreground="#8FA8BD" FontSize="11" VerticalAlignment="Center"/>
             </Border>
 
@@ -359,6 +359,16 @@
                         </DataTemplate>
                     </GridView.ItemTemplate>
                 </GridView>
+
+                <Border x:Name="HomeEmptyState" Visibility="Collapsed" Margin="24,36" Background="#0C1621"
+                        BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="18" HorizontalAlignment="Stretch" VerticalAlignment="Top" Padding="34">
+                    <StackPanel Spacing="12" HorizontalAlignment="Center">
+                        <FontIcon Glyph="&#xE714;" FontSize="40" Foreground="#5B8CFF" HorizontalAlignment="Center"/>
+                        <TextBlock Text="视频库还是空的" Foreground="#F2FAFF" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="添加本地视频，或从下载中心下载 B站/YouTube 视频后出现在这里。" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="440"/>
+                        <Button Content="＋ 添加视频" Click="AddVideoBtn_Click" Style="{StaticResource TopPrimary}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
 
                 <!-- 下载页：解析 → 画质/分P → 下载 → Cookie → 任务列表（★ 深色卡片化 + 天依粉统一配色） -->
                 <ScrollViewer x:Name="DownloadPanel" Visibility="Collapsed" Margin="24,16" HorizontalContentAlignment="Center" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
