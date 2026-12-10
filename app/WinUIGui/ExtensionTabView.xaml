@@ -8,22 +8,48 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
     <Grid Margin="24,16" RowSpacing="10">
+        <Grid.Resources>
+            <LinearGradientBrush x:Key="LibAccentGradient" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#7CD6FF" Offset="0"/>
+                <GradientStop Color="#5B8CFF" Offset="1"/>
+            </LinearGradientBrush>
+            <Style x:Key="LibPrimaryBtn" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource LibAccentGradient}"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Foreground" Value="#04131F"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="CornerRadius" Value="14"/>
+                <Setter Property="Padding" Value="14,6"/>
+            </Style>
+            <Style x:Key="LibSoftBtn" TargetType="Button">
+                <Setter Property="Background" Value="#14FFFFFF"/>
+                <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="#DDEBF6"/>
+                <Setter Property="CornerRadius" Value="14"/>
+                <Setter Property="Padding" Value="14,6"/>
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Spacing="3">
-            <TextBlock x:Name="TitleText" Foreground="#FFFFFF" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock x:Name="TitleText" FontSize="23" FontWeight="SemiBold">
+                <TextBlock.Foreground>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#FFFFFF" Offset="0"/>
+                        <GradientStop Color="#BFE7FF" Offset="1"/>
+                    </LinearGradientBrush>
+                </TextBlock.Foreground>
+            </TextBlock>
             <TextBlock x:Name="DescriptionText" Foreground="#9BA0A5" FontSize="12" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Background="#FB7299" BorderThickness="0"
-                    Foreground="#FFFFFF" CornerRadius="14" Padding="12,5"/>
-            <Button x:Name="AddFileBtn" Click="AddFile_Click" Background="#33FFFFFF" BorderThickness="0"
-                    Foreground="#FFFFFF" CornerRadius="14" Padding="12,5"/>
-            <Button x:Name="NewFileBtn" Click="NewFile_Click" Background="#33FFFFFF" BorderThickness="0"
-                    Foreground="#FFFFFF" CornerRadius="14" Padding="12,5" Visibility="Collapsed"/>
+            <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Style="{StaticResource LibPrimaryBtn}"/>
+            <Button x:Name="AddFileBtn" Click="AddFile_Click" Style="{StaticResource LibSoftBtn}"/>
+            <Button x:Name="NewFileBtn" Click="NewFile_Click" Style="{StaticResource LibSoftBtn}" Visibility="Collapsed"/>
             <ToggleButton x:Name="ManageToggle" Content="管理" IsChecked="False" Click="ManageToggle_Click"
                           Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF"
                           CornerRadius="14" Padding="12,5" ToolTipService.ToolTip="显示/隐藏卡片上的封面、删除按钮"/>
@@ -35,8 +61,8 @@
             <GridView.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Width="170" Spacing="6" Margin="0,0,14,16">
-                        <Border Width="170" Height="210" CornerRadius="8" Background="#1E1E1E"
-                                BorderBrush="#2A2A2A" BorderThickness="1">
+                        <Border Width="170" Height="210" CornerRadius="12" Background="#101B27"
+                                BorderBrush="#223447" BorderThickness="1">
                             <Grid>
                                 <TextBlock Text="📄" FontSize="42" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <Image Source="{Binding Cover}" Stretch="UniformToFill" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
@@ -52,9 +78,9 @@
                                            VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="8"/>
                             </Grid>
                         </Border>
-                        <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13"
+                        <TextBlock Text="{Binding Title}" Foreground="#F2F9FF" FontSize="13" FontWeight="SemiBold"
                                    TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding Author}" Foreground="#9BA0A5" FontSize="11"
+                        <TextBlock Text="{Binding Author}" Foreground="#8FA8BD" FontSize="11"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </DataTemplate>

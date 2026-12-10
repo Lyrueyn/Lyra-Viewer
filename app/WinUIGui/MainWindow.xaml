@@ -13,10 +13,17 @@
     </Window.SystemBackdrop>
 
     <!-- 仿 B站首页：深色 + 顶部导航栏 + 左侧图标栏 + 视频卡片网格 -->
-    <Grid Background="#0F0F0F">
+    <Grid>
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#0A111A" Offset="0"/>
+                <GradientStop Color="#070C13" Offset="0.55"/>
+                <GradientStop Color="#050910" Offset="1"/>
+            </LinearGradientBrush>
+        </Grid.Background>
         <Grid.Resources>
-            <SolidColorBrush x:Key="NavBar" Color="#171717"/>
-            <SolidColorBrush x:Key="Card" Color="#2A2A2A"/>
+            <SolidColorBrush x:Key="NavBar" Color="#0B141F"/>
+            <SolidColorBrush x:Key="Card" Color="#111C28"/>
             <SolidColorBrush x:Key="Pink" Color="#FB7299"/>
             <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="TextSub" Color="#9BA0A5"/>
