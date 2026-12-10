@@ -663,7 +663,7 @@ JavaScript 编辑器 2.0.0 2,112,383 bytes    570DDD4B8340DB4D4F7B8A7F5959C903D2
 - 每轮重建 runFrame 目标、复用编辑器 iframe 会话，修复第二次断点失效/卡住。
 - 单步只显示源码行，自动跳过运行器内部行。
 
-## EPUB 编辑器（1.0.56 / EPUB 阅读器 0.8.19）
+## EPUB 编辑器（1.0.57 / EPUB 阅读器 0.8.21）
 
 - `epub-editor` 1.0.7：解包 EPUB 编辑 XHTML/CSS/OPF/NCX，实时 HTML 预览，重新打包保存。
 - 修复编辑内容未写回 ZIP；切换文件保留未保存修改；CSS 修改实时反映到正文预览。
@@ -716,13 +716,14 @@ JavaScript 编辑器 2.0.0 2,112,383 bytes    570DDD4B8340DB4D4F7B8A7F5959C903D2
 - 1.0.54 写作面板打开/拖动时预览自动重排，面板高度可拖拽并记忆。
 - 1.0.55 时间线事件列表，点击列表直接编辑事件。
 - 1.0.56 / 阅读器 0.8.19 整体 Aurora Glass 视觉改版。
+- 1.0.57 / 阅读器 0.8.21 顶栏分组图标、阅读器工具栏细化与窄窗换行。
 - 阅读器 0.8.18 应用书内 CSS 的按选择器字体规则（p/h1/li 等）。
 - EPUB 阅读器工具栏新增「编辑 EPUB」，内嵌整书编辑器；保存后经 `host.workspace.save` 写回原文件并重新载入。
 - 编辑器外壳 1.3.0 支持 `.epub`，路由到 EPUB 编辑器插件，项目内双击 EPUB 即可编辑。
 
 ```text
-EPUB 编辑器 1.0.56  215,361 bytes  6CDA4182B0604D6CD1BA26A456957C9F532D26EBDA7F0D1ADF83310581B95AF5
-EPUB 阅读器 0.8.19  417,977 bytes  12C4FD095839A7F9EFFF9EFD67DB89E330C0A2666ED0B95E8F514A5BA83ACE3D
+EPUB 编辑器 1.0.57  216,664 bytes  F935E4BB7FBBF95FFA2B92CA4C620D8AA24DD3CDC78AC0301412C4FE675059E5
+EPUB 阅读器 0.8.21  418,248 bytes  7B1E6839D7EF601FA1397A441B2104A9B0D781E0A678A2517AE95264FA37A0EA
 编辑器外壳 1.3.1    24,374 bytes  4BECBCD6ADFB44B905A07C84607FD01BEB5902CDF31EE059C469D44BD82B63B2
 ```
 
