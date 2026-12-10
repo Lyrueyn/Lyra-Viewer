@@ -91,6 +91,14 @@ public sealed partial class MainWindow : Window
     // ★ 拖拽排序：首页卡片 / 合集条目都绑定 ObservableCollection（拖拽后自动改 ItemsSource 顺序）
     private readonly ObservableCollection<VideoItem> _cards = new();
     private readonly ObservableCollection<CollItemVm> _collItems = new();
+    private List<VideoItem> _allCards = new();
+    private List<PlaylistVm> _allPlaylists = new();
+    private List<CollItemVm> _allCollItems = new();
+    private string _activeTab = "home";
+    private string _searchQuery = "";
+    private string _homeSortMode = "default";
+    private string _extFilterMode = "all";
+    private bool _suppressSearchEvent;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _cardOrderTimer;       // 首页排序保存防抖
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _playlistOrderTimer;   // 合集排序保存防抖
     private bool _cardsLoading;        // 首页列表加载中：不把"加载"当成"用户拖拽"去保存
@@ -211,6 +219,7 @@ public sealed partial class MainWindow : Window
                             Author = string.IsNullOrEmpty(GetStr(v, "up_name")) ? "B站视频" : GetStr(v, "up_name"),
                             Plays = "点击播放",
                             Duration = FormatDur(GetInt(v, "duration")),   // 封面右下角时长
+                            DurationMs = GetInt(v, "duration"),
                             FilePath = path,
                             Id = GetInt(v, "id"),
                             Bvid = GetStr(v, "bvid"),
@@ -270,16 +279,8 @@ public sealed partial class MainWindow : Window
             }
         }
         // ★ 拖拽排序：填进 ObservableCollection（CardGrid 已在构造里绑定它），不直接重设 ItemsSource
-        _cardsLoading = true;
-        _cards.Clear();
-        foreach (var it in items) _cards.Add(it);
-        _cardsLoading = false;
-        try
-        {
-            HomeCountText.Text = items.Count > 0 ? "共 " + items.Count + " 个视频" : "";
-            HomeEmptyState.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        catch { }
+        _allCards = items;
+        ApplyHomeFilterAndSort();
         // ★ 自动化自测：模拟"把第一张卡片拖到最后"（走和拖拽完全相同的 CollectionChanged → 保存链路）
         try
         {
@@ -298,6 +299,8 @@ public sealed partial class MainWindow : Window
     private void ScheduleCardOrderSave()
     {
         if (_cardsLoading) return;   // 加载列表不算拖拽，别把半成品顺序存进去
+        if (string.IsNullOrWhiteSpace(_searchQuery) && _homeSortMode == "default")
+            _allCards = _cards.ToList();
         try
         {
             if (_cardOrderTimer == null)
@@ -377,11 +380,179 @@ public sealed partial class MainWindow : Window
             ShowVideo(v.FilePath);
     }
 
+    // ================= ★ 顶栏搜索 + 首页排序 + 扩展筛选 =================
+    private void ApplyHomeFilterAndSort()
+    {
+        if (CardGrid == null || HomeCountText == null) return;
+        bool filtered = !string.IsNullOrWhiteSpace(_searchQuery);
+        bool customSort = _homeSortMode != "default";
+        IEnumerable<VideoItem> seq = _allCards;
+        if (filtered)
+        {
+            seq = seq.Where(v =>
+                (v.Title?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (v.Author?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+        seq = _homeSortMode switch
+        {
+            "title" => seq.OrderBy(v => v.Title, StringComparer.CurrentCultureIgnoreCase),
+            "duration" => seq.OrderByDescending(v => v.DurationMs),
+            "author" => seq.OrderBy(v => v.Author, StringComparer.CurrentCultureIgnoreCase).ThenBy(v => v.Title, StringComparer.CurrentCultureIgnoreCase),
+            _ => seq,
+        };
+        var list = seq.ToList();
+        _cardsLoading = true;
+        CardGrid.CanReorderItems = !filtered && !customSort;
+        _cards.Clear();
+        foreach (var it in list) _cards.Add(it);
+        _cardsLoading = false;
+        try
+        {
+            bool onHome = _activeTab == "home";
+            if (_allCards.Count == 0)
+            {
+                HomeCountText.Text = "";
+                HomeEmptyState.Visibility = onHome ? Visibility.Visible : Visibility.Collapsed;
+                HomeNoMatchState.Visibility = Visibility.Collapsed;
+            }
+            else if (list.Count == 0)
+            {
+                HomeCountText.Text = $"匹配 0 / {_allCards.Count} 个视频";
+                HomeEmptyState.Visibility = Visibility.Collapsed;
+                HomeNoMatchHint.Text = $"未找到包含「{_searchQuery}」的视频，请尝试更换关键词。";
+                HomeNoMatchState.Visibility = onHome ? Visibility.Visible : Visibility.Collapsed;
+            }
+            else
+            {
+                HomeCountText.Text = filtered ? $"匹配 {list.Count} / {_allCards.Count} 个视频" : $"共 {_allCards.Count} 个视频";
+                HomeEmptyState.Visibility = Visibility.Collapsed;
+                HomeNoMatchState.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch { }
+    }
+
+    private void HomeSortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HomeSortCombo?.SelectedItem is ComboBoxItem item && item.Tag is string mode)
+        {
+            _homeSortMode = mode;
+            ApplyHomeFilterAndSort();
+        }
+    }
+
+    private void TopSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressSearchEvent) return;
+        _searchQuery = (TopSearchBox.Text ?? "").Trim();
+        TopSearchClearBtn.Visibility = string.IsNullOrEmpty(TopSearchBox.Text) ? Visibility.Collapsed : Visibility.Visible;
+        DispatchSearchToActiveTab();
+    }
+
+    private void TopSearchClearBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TopSearchBox.Text = "";
+        _searchQuery = "";
+        TopSearchClearBtn.Visibility = Visibility.Collapsed;
+        DispatchSearchToActiveTab();
+    }
+
+    private void DispatchSearchToActiveTab()
+    {
+        if (_activeTab == "home") ApplyHomeFilterAndSort();
+        else if (_activeTab == "collections") ApplyCollectionsFilter();
+        else if (_activeTab == "extensions") RefreshExtensionsPage(rebuildTabs: false);
+        else if (_extensionViews.TryGetValue(_activeTab, out var v) && v is ExtensionTabView tv) tv.SetSearchQuery(_searchQuery);
+    }
+
+    private void UpdateSearchBarForTab(string tag)
+    {
+        bool showSearch = tag != "download";
+        TopSearchBar.Visibility = showSearch ? Visibility.Visible : Visibility.Collapsed;
+        _suppressSearchEvent = true;
+        TopSearchBox.Text = "";
+        _searchQuery = "";
+        TopSearchClearBtn.Visibility = Visibility.Collapsed;
+        _suppressSearchEvent = false;
+        if (tag == "home") TopSearchBox.PlaceholderText = "搜索视频标题或 UP 主…";
+        else if (tag == "collections") TopSearchBox.PlaceholderText = "搜索合集名称或合集内视频…";
+        else if (tag == "extensions") TopSearchBox.PlaceholderText = "搜索扩展名称或简介…";
+        else if (_extensionViews.TryGetValue(tag, out var v) && v is ExtensionTabView tv) TopSearchBox.PlaceholderText = tv.SearchPlaceholder;
+        else TopSearchBox.PlaceholderText = "搜索…";
+    }
+
+    private void ExtFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string mode)
+        {
+            _extFilterMode = mode;
+            UpdateExtFilterChipStyles();
+            RefreshExtensionsPage(rebuildTabs: false);
+        }
+    }
+
+    private void UpdateExtFilterChipStyles()
+    {
+        var activeBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x22, 0x66, 0xCC, 0xFF));
+        var activeBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x44, 0x7C, 0xD6, 0xFF));
+        var activeFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xEA, 0xF6, 0xFF));
+        var idleBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
+        var idleBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+        var idleFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x9B, 0xB3, 0xC7));
+        foreach (var (btn, mode) in new[] { (ExtFilterAllBtn, "all"), (ExtFilterInstalledBtn, "installed"), (ExtFilterAvailableBtn, "available") })
+        {
+            bool on = mode == _extFilterMode;
+            btn.Background = on ? activeBg : idleBg;
+            btn.BorderBrush = on ? activeBorder : idleBorder;
+            btn.Foreground = on ? activeFg : idleFg;
+        }
+    }
+
+    private void ApplyCollectionsFilter()
+    {
+        bool filtered = !string.IsNullOrWhiteSpace(_searchQuery);
+        var pls = filtered
+            ? _allPlaylists.Where(p => p.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)).ToList()
+            : _allPlaylists.ToList();
+        PlaylistList.ItemsSource = pls;
+        CollCountText.Text = filtered ? $"匹配 {pls.Count} / {_allPlaylists.Count} 个合集" : $"共 {_allPlaylists.Count} 个合集";
+
+        var items = filtered
+            ? _allCollItems.Where(c =>
+                (c.Title?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (c.UpName?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false)).ToList()
+            : _allCollItems.ToList();
+        _collLoading = true;
+        CollItems.CanReorderItems = !filtered;
+        _collItems.Clear();
+        foreach (var vm in items) _collItems.Add(vm);
+        _collLoading = false;
+    }
+
+    private static string NormalizeGlyph(string? glyph, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(glyph)) return fallback;
+        string g = glyph.Trim();
+        if (g.Length == 1) return g;
+        string hex = g;
+        if (hex.StartsWith("\\u", StringComparison.OrdinalIgnoreCase) || hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            hex = hex.Substring(2);
+        else if (hex.StartsWith("&#x", StringComparison.OrdinalIgnoreCase) && hex.EndsWith(";"))
+            hex = hex.Substring(3, hex.Length - 4);
+        if (hex.Length is >= 4 and <= 6 && int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int code))
+        {
+            try { return char.ConvertFromUtf32(code); } catch { }
+        }
+        return fallback;
+    }
+
     // ---- 侧栏切换：首页 / 下载 / 合集 ----
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string tag)
         {
+            _activeTab = tag;
+            UpdateSearchBarForTab(tag);
             bool isExtensionTab = TryShowExtensionTab(tag);
             CardGrid.Visibility = tag == "home" ? Visibility.Visible : Visibility.Collapsed;
             DownloadPanel.Visibility = tag == "download" ? Visibility.Visible : Visibility.Collapsed;
@@ -390,8 +561,10 @@ public sealed partial class MainWindow : Window
             ExtensionTabsHost.Visibility = isExtensionTab ? Visibility.Visible : Visibility.Collapsed;
             bool home = tag == "home";
             HomeCountPill.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-            HomeEmptyState.Visibility = home && _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            HomeEmptyState.Visibility = home && _allCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            HomeNoMatchState.Visibility = Visibility.Collapsed;
             UpdateNavHighlight(tag);   // ★ 以前只切面板、没切颜色 → "首页"永远是粉色
+            if (home) ApplyHomeFilterAndSort();
             if (tag == "collections") LoadPlaylistsAsync();
             if (tag == "extensions") RefreshExtensionsPage();
         }
@@ -452,8 +625,10 @@ public sealed partial class MainWindow : Window
             var vms = new List<PlaylistVm>();
             foreach (var p in arr.EnumerateArray())
                 vms.Add(new PlaylistVm { Id = GetInt(p, "id"), Name = GetStr(p, "name"), Count = GetInt(p, "count") });
+            _allPlaylists = vms;
             PlaylistList.ItemsSource = vms;
-            if (vms.Count == 0) CollTitle.Text = "合集";
+            CollCountText.Text = $"共 {vms.Count} 个合集";
+            if (vms.Count == 0) CollTitle.Text = "合集内容";
         }
         catch (Exception ex) { CollTitle.Text = "加载合集失败：" + ex.Message; }
     }
@@ -506,6 +681,7 @@ public sealed partial class MainWindow : Window
                     }
                     CollTitle.Text = pl.Name;   // 名称里通常已含"（合集 11P）"，不再重复追加数量
                     // ★ 拖拽排序：填进 ObservableCollection（CollItems 在构造里已绑定它）
+                    _allCollItems = vms;
                     _collLoading = true;
                     _collItems.Clear();
                     foreach (var vm in vms) _collItems.Add(vm);
@@ -730,7 +906,7 @@ public sealed partial class MainWindow : Window
 
                 var icon = new FontIcon
                 {
-                    Glyph = string.IsNullOrWhiteSpace(def.Library.Glyph) ? "\uE8A5" : def.Library.Glyph,
+                    Glyph = NormalizeGlyph(def.Library.Glyph, "\uE8A5"),
                     FontSize = 20,
                     Foreground = subBrush,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -787,7 +963,11 @@ public sealed partial class MainWindow : Window
         if (!enabled) return false;
         foreach (var v in _extensionViews.Values) v.Visibility = Visibility.Collapsed;
         view.Visibility = Visibility.Visible;
-        if (view is ExtensionTabView tabView) tabView.Refresh();
+        if (view is ExtensionTabView tabView)
+        {
+            tabView.SetSearchQuery(_searchQuery);
+            tabView.Refresh();
+        }
         return true;
     }
 
@@ -988,23 +1168,65 @@ public sealed partial class MainWindow : Window
         RefreshExtensionsPage();
     }
 
-    private void RefreshExtensionsPage()
+    private void RefreshExtensionsPage(bool rebuildTabs = true)
     {
         try
         {
             ExtItemsPanel.Children.Clear();
             var installed = ExtensionCatalog.LoadAll();
             var installedIds = new HashSet<string>(installed.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
-            foreach (var ext in installed) ExtItemsPanel.Children.Add(BuildInstalledExtCard(ext));
-            foreach (var av in AvailableExtensions)
+            bool hasQuery = !string.IsNullOrWhiteSpace(_searchQuery);
+            bool showInstalled = _extFilterMode != "available";
+            bool showAvailable = _extFilterMode != "installed";
+            int shown = 0;
+            if (showInstalled)
             {
-                if (installedIds.Contains(av.Id)) continue;
-                ExtItemsPanel.Children.Add(BuildAvailableExtCard(av));
+                foreach (var ext in installed)
+                {
+                    if (hasQuery &&
+                        !(ext.Name?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(ext.Description?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(ext.Id?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+                        continue;
+                    ExtItemsPanel.Children.Add(BuildInstalledExtCard(ext));
+                    shown++;
+                }
             }
-            if (ExtItemsPanel.Children.Count == 0)
-                ExtItemsPanel.Children.Add(new TextBlock { Text = "暂无扩展", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 155, 160, 165)) });
-            ExtStatusText.Text = installed.Count == 0 ? "尚未安装扩展" : $"已安装 {installed.Count} 个扩展";
-            RefreshExtensionTabs();
+            if (showAvailable)
+            {
+                foreach (var av in AvailableExtensions)
+                {
+                    if (installedIds.Contains(av.Id)) continue;
+                    if (hasQuery &&
+                        !(av.Name?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(av.Description?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(av.Id?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+                        continue;
+                    ExtItemsPanel.Children.Add(BuildAvailableExtCard(av));
+                    shown++;
+                }
+            }
+            if (shown == 0)
+            {
+                ExtItemsPanel.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 12, 22, 33)),
+                    BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 27, 42, 57)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(14),
+                    Padding = new Thickness(24),
+                    Child = new TextBlock
+                    {
+                        Text = hasQuery ? $"未找到包含「{_searchQuery}」的扩展" : "当前筛选下暂无扩展",
+                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 127, 153, 174)),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                    },
+                });
+            }
+            ExtStatusText.Text = hasQuery || _extFilterMode != "all"
+                ? $"当前显示 {shown} 个 · 已安装 {installed.Count} 个扩展"
+                : (installed.Count == 0 ? "尚未安装扩展" : $"已安装 {installed.Count} 个扩展");
+            if (rebuildTabs) RefreshExtensionTabs();
             if (!_extChecking && !_extCheckDone) _ = CheckExtensionUpdatesAsync();
         }
         catch (Exception ex) { ExtStatusText.Text = "读取扩展失败：" + ex.Message; }

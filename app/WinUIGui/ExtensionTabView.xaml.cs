@@ -22,10 +22,16 @@ namespace WinUIGui
     {
         private readonly ExtensionDefinition _def;
         private readonly HashSet<string> _coverTried = new(StringComparer.OrdinalIgnoreCase);
+        private List<ExtensionLibraryCard> _allCards = new();
+        private string _searchQuery = "";
+        private string _sortMode = "default";
         private bool _showActions;
         private bool IsProjectMode => _def.Library.ProjectMode;
 
         public string ExtensionId => _def.Info.Id;
+        public string SearchPlaceholder => IsProjectMode
+            ? $"搜索 {_def.Library.Title} 项目名称或路径…"
+            : $"搜索 {_def.Library.Title} 书名或作者…";
 
         public ExtensionTabView(ExtensionDefinition def)
         {
@@ -43,13 +49,29 @@ namespace WinUIGui
             Loaded += (_, _) => Refresh();
         }
 
+        public void SetSearchQuery(string query)
+        {
+            _searchQuery = (query ?? "").Trim();
+            ApplyFilterAndSort();
+        }
+
+        private void LibSortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_def == null) return;
+            if (LibSortCombo?.SelectedItem is ComboBoxItem item && item.Tag is string mode)
+            {
+                _sortMode = mode;
+                ApplyFilterAndSort();
+            }
+        }
+
         public void Refresh()
         {
             try
             {
                 var items = ExtensionLibraryService.Load(_def.Info.Id)
                     .Where(x => IsProjectMode ? Directory.Exists(x.Path) : File.Exists(x.Path)).ToList();
-                var cards = items.Select(x => new ExtensionLibraryCard
+                _allCards = items.Select(x => new ExtensionLibraryCard
                 {
                     Id = x.Id,
                     Title = x.Title,
@@ -60,14 +82,56 @@ namespace WinUIGui
                     Cover = ExtensionLibraryService.LoadCover(x.CoverPath),
                     CoverButtonVisibility = _showActions ? Visibility.Visible : Visibility.Collapsed,
                 }).ToList();
-                LibraryGrid.ItemsSource = cards;
-                LibraryEmptyState.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                StatusText.Text = cards.Count == 0
-                    ? "书库还是空的，点「" + _def.Library.AddLabel + "」加入"
-                    : (IsProjectMode ? $"共 {cards.Count} 个项目（只记录路径，不复制）" : $"共 {cards.Count} 个文件");
+                ApplyFilterAndSort();
                 if (!IsProjectMode && _def.Library.Cover == "first-page") _ = EnsureMissingCoversAsync(items);
             }
             catch (Exception ex) { StatusText.Text = "刷新失败：" + ex.Message; }
+        }
+
+        private void ApplyFilterAndSort()
+        {
+            if (_def == null || LibraryGrid == null) return;
+            IEnumerable<ExtensionLibraryCard> list = _allCards;
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                list = list.Where(c =>
+                    (c.Title?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (c.Author?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            list = _sortMode switch
+            {
+                "title" => list.OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase),
+                "date" => list.OrderByDescending(c => c.DateText, StringComparer.Ordinal),
+                _ => list,
+            };
+            var cards = list.ToList();
+            LibraryGrid.ItemsSource = cards;
+            if (_allCards.Count == 0)
+            {
+                LibraryEmptyTitle.Text = IsProjectMode ? "还没有导入项目" : "书库还是空的";
+                LibraryEmptyDesc.Text = IsProjectMode
+                    ? "导入一个本地项目文件夹，或新建项目开始编辑。"
+                    : "打开一本本地文件，或添加文件到书库。新建的 EPUB 也会出现在这里。";
+                LibraryEmptyActionBtn.Visibility = Visibility.Visible;
+                LibraryEmptyState.Visibility = Visibility.Visible;
+                StatusText.Text = "书库还是空的，点「" + _def.Library.AddLabel + "」加入";
+            }
+            else if (cards.Count == 0)
+            {
+                LibraryEmptyTitle.Text = "没有匹配的结果";
+                LibraryEmptyDesc.Text = $"未找到包含「{_searchQuery}」的条目，请尝试更换关键词。";
+                LibraryEmptyActionBtn.Visibility = Visibility.Collapsed;
+                LibraryEmptyState.Visibility = Visibility.Visible;
+                StatusText.Text = $"匹配 0 / {_allCards.Count} 个" + (IsProjectMode ? "项目" : "文件");
+            }
+            else
+            {
+                LibraryEmptyState.Visibility = Visibility.Collapsed;
+                if (!string.IsNullOrWhiteSpace(_searchQuery))
+                    StatusText.Text = $"匹配 {cards.Count} / {_allCards.Count} 个" + (IsProjectMode ? "项目" : "文件");
+                else
+                    StatusText.Text = IsProjectMode ? $"共 {cards.Count} 个项目（只记录路径，不复制）" : $"共 {cards.Count} 个文件";
+            }
         }
 
         private void ManageToggle_Click(object sender, RoutedEventArgs e)

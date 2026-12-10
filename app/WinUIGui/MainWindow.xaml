@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <Window
     x:Class="WinUIGui.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -27,12 +27,12 @@
             <SolidColorBrush x:Key="Pink" Color="#66CCFF"/>
             <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="TextSub" Color="#9BA0A5"/>
-            <!-- ★ 下载中心配色：深色卡片化，统一用 天依粉 + 深灰（原来 Cookie 面板米白、按钮红/蓝/粉混用，和深色主题冲突） -->
-            <SolidColorBrush x:Key="DlCard" Color="#1B1E23"/>
-            <SolidColorBrush x:Key="DlLine" Color="#262B33"/>
-            <SolidColorBrush x:Key="DlText" Color="#E8EEF5"/>
-            <SolidColorBrush x:Key="DlMuted" Color="#98A2AE"/>
-            <SolidColorBrush x:Key="DlInput" Color="#14171B"/>
+            <!-- ★ 下载中心配色：与主界面深海蓝 + 天依蓝统一 -->
+            <SolidColorBrush x:Key="DlCard" Color="#0C1621"/>
+            <SolidColorBrush x:Key="DlLine" Color="#1B2A39"/>
+            <SolidColorBrush x:Key="DlText" Color="#EAF5FF"/>
+            <SolidColorBrush x:Key="DlMuted" Color="#7F99AE"/>
+            <SolidColorBrush x:Key="DlInput" Color="#08101A"/>
             <SolidColorBrush x:Key="DlGreen" Color="#7BCB7B"/>
             <SolidColorBrush x:Key="DlRed" Color="#FF6B6B"/>
             <SolidColorBrush x:Key="DlBlue" Color="#66CCFF"/>
@@ -160,7 +160,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="16,0,20,0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="14,0,12,0">
                 <Border Width="38" Height="38" CornerRadius="12">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -183,17 +183,52 @@
                                Text="v1.0.0" Foreground="#91A9BC" FontSize="10"/>
                 </Border>
             </StackPanel>
-            <!-- ★ 首页视频总数（不再只显示 30 个；有多少显示多少） -->
-            <Border x:Name="HomeCountPill" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#0BFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,4">
-                <TextBlock x:Name="HomeCountText" Foreground="#8FA8BD" FontSize="11" VerticalAlignment="Center"/>
+            <!-- ★ 顶栏中部：全局上下文搜索框 -->
+            <Border x:Name="TopSearchBar" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    Margin="8,0,12,0" MinWidth="120" MaxWidth="440" Height="36"
+                    Background="#0E1A28" BorderBrush="#1E3246" BorderThickness="1" CornerRadius="18" Padding="12,0,6,0">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Grid.Column="0" Glyph="&#xE721;" FontSize="13" Foreground="#6F91A8" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TopSearchBox" Grid.Column="1" AutomationProperties.AutomationId="TopSearchBox"
+                             PlaceholderText="搜索视频标题或 UP 主…" TextChanged="TopSearchBox_TextChanged"
+                             Background="Transparent" BorderThickness="0" Foreground="#EAF5FF"
+                             PlaceholderForeground="#658096" FontSize="12.5" VerticalAlignment="Center"
+                             Padding="2,5,2,4" MinWidth="0" MinHeight="30">
+                        <TextBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonForeground" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonForegroundPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonForegroundPressed" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonBackground" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonBackgroundPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlButtonBackgroundPressed" Color="Transparent"/>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                        </TextBox.Resources>
+                    </TextBox>
+                    <Button x:Name="TopSearchClearBtn" Grid.Column="2" AutomationProperties.AutomationId="TopSearchClearBtn"
+                            Click="TopSearchClearBtn_Click" Visibility="Collapsed"
+                            Width="24" Height="24" Padding="0" CornerRadius="12"
+                            Background="#18FFFFFF" BorderThickness="0" Foreground="#A8C2D6"
+                            VerticalAlignment="Center" ToolTipService.ToolTip="清除搜索">
+                        <FontIcon Glyph="&#xE711;" FontSize="10"/>
+                    </Button>
+                </Grid>
             </Border>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="12,0,16,0">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,4,0">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,14,0">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,2,0">
                     <TextBlock Text="多视频窗口" Foreground="{StaticResource TextMain}" FontSize="13" VerticalAlignment="Center"/>
                     <ToggleSwitch x:Name="MultiWindowToggle" AutomationProperties.AutomationId="MultiWindowToggle"
                                   Toggled="MultiWindowToggle_Toggled"
-                                  OnContent="" OffContent=""
+                                  OnContent="" OffContent="" MinWidth="0" Width="46"
                                   VerticalAlignment="Center"
                                   ToolTipService.ToolTip="开启后每打开一个视频都会启动独立播放器进程，可同时播放多个视频">
                         <ToggleSwitch.Resources>
@@ -232,6 +267,7 @@
 
             <!-- 左侧图标栏 -->
             <Border Grid.Column="0" Background="{StaticResource NavBar}" BorderBrush="#12FFFFFF" BorderThickness="0,0,1,0">
+            <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Padding="0,14,0,14" Spacing="7">
                 <Button x:Name="HomeNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavHomeBtn" Click="Nav_Click" Tag="home">
                     <StackPanel Orientation="Vertical" Spacing="2" HorizontalAlignment="Center">
@@ -257,11 +293,13 @@
                         <TextBlock Text="扩展" Foreground="{StaticResource TextSub}" FontSize="10.5" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Border Height="1" Width="34" Background="#1AFFFFFF" Margin="0,3" HorizontalAlignment="Center"/>
                 <!-- 扩展贡献的侧栏 Tab：由 ExtensionCatalog 清单动态生成，不再写死 EPUB/PDF/TXT -->
                 <StackPanel x:Name="ExtensionNavs" Spacing="7"/>
 
                 <!-- ★ 扩展中心：下载/管理网页扩展（不把扩展代码打进播放器） -->
             </StackPanel>
+            </ScrollViewer>
             </Border>
 
             <!-- 内容区：首页卡片 / 下载页 -->
@@ -269,24 +307,50 @@
                 <!-- 扩展贡献的书库页：由 ExtensionTabView 动态挂载 -->
                 <Grid x:Name="ExtensionTabsHost" Visibility="Collapsed"/>
 
-                <ScrollViewer x:Name="ExtensionsPanel" Visibility="Collapsed" Margin="24,16">
-                    <StackPanel Spacing="14" MaxWidth="1100" HorizontalAlignment="Center">
+                <ScrollViewer x:Name="ExtensionsPanel" Visibility="Collapsed" Margin="24,16" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14" MaxWidth="1180" HorizontalAlignment="Stretch">
                         <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16">
-                        <StackPanel Spacing="10">
-                        <TextBlock Text="扩展中心" FontSize="28" FontWeight="SemiBold">
-                            <TextBlock.Foreground>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#F2FAFF" Offset="0"/>
-                                    <GradientStop Color="#9BD9FF" Offset="1"/>
-                                </LinearGradientBrush>
-                            </TextBlock.Foreground>
-                        </TextBlock>
-                        <TextBlock Text="扩展不会打包进播放器本体；下载后独立存放，关闭即释放。当前支持网页扩展。"
-                                   Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap"/>
+                        <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock Text="扩展中心" FontSize="28" FontWeight="SemiBold">
+                                    <TextBlock.Foreground>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#F2FAFF" Offset="0"/>
+                                            <GradientStop Color="#9BD9FF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                                <TextBlock Text="扩展不会打包进播放器本体；下载后独立存放，关闭即释放。当前支持网页扩展。"
+                                           Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Button x:Name="ExtFilterAllBtn" AutomationProperties.AutomationId="ExtFilterAllBtn"
+                                        Content="全部" Tag="all" Click="ExtFilter_Click"
+                                        Background="#2266CCFF" BorderBrush="#447CD6FF" BorderThickness="1"
+                                        Foreground="#EAF6FF" CornerRadius="14" Padding="12,5" FontSize="12"/>
+                                <Button x:Name="ExtFilterInstalledBtn" AutomationProperties.AutomationId="ExtFilterInstalledBtn"
+                                        Content="已安装" Tag="installed" Click="ExtFilter_Click"
+                                        Background="#10FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1"
+                                        Foreground="#9BB3C7" CornerRadius="14" Padding="12,5" FontSize="12"/>
+                                <Button x:Name="ExtFilterAvailableBtn" AutomationProperties.AutomationId="ExtFilterAvailableBtn"
+                                        Content="可安装" Tag="available" Click="ExtFilter_Click"
+                                        Background="#10FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1"
+                                        Foreground="#9BB3C7" CornerRadius="14" Padding="12,5" FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <Button Content="刷新列表" Click="RefreshExtBtn_Click" Background="#33FFFFFF" BorderThickness="0"
-                                    Foreground="{StaticResource TextMain}" CornerRadius="14" Padding="12,5"/>
-                            <TextBlock x:Name="ExtStatusText" Text="" Foreground="{StaticResource TextSub}" FontSize="12"
+                            <Button Click="RefreshExtBtn_Click" Style="{StaticResource TopPill}" Padding="12,5" CornerRadius="14">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                    <TextBlock Text="刷新列表" VerticalAlignment="Center" FontSize="12"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="ExtStatusText" Text="" Foreground="#8FA8BD" FontSize="12"
                                        VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
                         </StackPanel>
@@ -298,12 +362,16 @@
                 </ScrollViewer>
                 <!-- 首页：视频卡片网格 -->
                 <GridView x:Name="CardGrid" SelectionMode="None" IsItemClickEnabled="True" CanReorderItems="True" AllowDrop="True"
-                          ItemClick="Card_ItemClick" Margin="16,12" Padding="0,0,0,16"
-                          HorizontalAlignment="Center" MaxWidth="1900" Visibility="Visible">
+                          ItemClick="Card_ItemClick" Margin="20,12" Padding="0,0,0,16"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MaxWidth="1900" Visibility="Visible">
                     <GridView.Header>
-                        <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16" Margin="4,8,4,20">
-                        <Grid>
-                            <StackPanel Spacing="5">
+                        <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16" Margin="4,4,4,18">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="4">
                                 <TextBlock Text="视频库" FontSize="28" FontWeight="SemiBold">
                                     <TextBlock.Foreground>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -314,10 +382,22 @@
                                 </TextBlock>
                                 <TextBlock Text="本地视频 · 点击卡片开始播放，悬停可加入合集或删除" Foreground="#7F99AE" FontSize="12"/>
                             </StackPanel>
-                            <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#0BFFFFFF"
-                                    BorderBrush="#18A9D7FF" BorderThickness="1" CornerRadius="12" Padding="12,6">
-                                <TextBlock Text="LOCAL LIBRARY" Foreground="#6F91A8" FontSize="10" CharacterSpacing="140"/>
-                            </Border>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Border x:Name="HomeCountPill" VerticalAlignment="Center"
+                                        Background="#0BFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="11" Padding="10,4">
+                                    <TextBlock x:Name="HomeCountText" Foreground="#8FA8BD" FontSize="11" VerticalAlignment="Center"/>
+                                </Border>
+                                <FontIcon Glyph="&#xE8CB;" FontSize="13" Foreground="#7F99AE" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="HomeSortCombo" AutomationProperties.AutomationId="HomeSortCombo"
+                                          SelectedIndex="0" SelectionChanged="HomeSortCombo_SelectionChanged"
+                                          Background="#101D2B" BorderBrush="#223548" BorderThickness="1"
+                                          Foreground="#DDEBF6" CornerRadius="12" FontSize="12" MinWidth="126" MinHeight="32">
+                                    <ComboBoxItem Content="默认排序" Tag="default"/>
+                                    <ComboBoxItem Content="标题 A-Z" Tag="title"/>
+                                    <ComboBoxItem Content="时长从长到短" Tag="duration"/>
+                                    <ComboBoxItem Content="按 UP 主" Tag="author"/>
+                                </ComboBox>
+                            </StackPanel>
                         </Grid>
                         </Border>
                     </GridView.Header>
@@ -378,16 +458,29 @@
                         <Button Content="＋ 添加视频" Click="AddVideoBtn_Click" Style="{StaticResource TopPrimary}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
+                <Border x:Name="HomeNoMatchState" Visibility="Collapsed" Margin="24,132,24,24" Background="#0C1621"
+                        BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="18" HorizontalAlignment="Stretch" VerticalAlignment="Top" Padding="34">
+                    <StackPanel Spacing="10" HorizontalAlignment="Center">
+                        <FontIcon Glyph="&#xE721;" FontSize="34" Foreground="#5B8CFF" HorizontalAlignment="Center"/>
+                        <TextBlock Text="没有匹配的视频" Foreground="#F2FAFF" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="HomeNoMatchHint" Text="尝试更换关键词，或清除搜索条件查看全部视频。" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="440"/>
+                        <Button Content="清除搜索" Click="TopSearchClearBtn_Click" Style="{StaticResource TopPill}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
 
-                <!-- 下载页：解析 → 画质/分P → 下载 → Cookie → 任务列表（★ 深色卡片化 + 天依粉统一配色） -->
-                <ScrollViewer x:Name="DownloadPanel" Visibility="Collapsed" Margin="24,16" HorizontalContentAlignment="Center" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="16" Width="1240" HorizontalAlignment="Center">
+                <!-- 下载页：解析 → 画质/分P → 下载 → Cookie → 任务列表（★ 深海蓝卡片化 + 天依蓝统一配色） -->
+                <ScrollViewer x:Name="DownloadPanel" Visibility="Collapsed" Margin="24,16" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="16" MaxWidth="1240" HorizontalAlignment="Stretch">
 
                         <!-- 标题 + 副标题 + 右侧操作 -->
                         <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16">
                         <StackPanel Spacing="12">
-                        <Grid>
-                            <StackPanel Spacing="2">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="4">
                                 <TextBlock Text="下载中心" FontSize="28" FontWeight="SemiBold">
                                     <TextBlock.Foreground>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -396,9 +489,9 @@
                                         </LinearGradientBrush>
                                     </TextBlock.Foreground>
                                 </TextBlock>
-                                <TextBlock Text="粘贴链接 → 解析 → 选画质 → 下载；B站登录 Cookie 可解锁 1080P+ / 4K" Foreground="#7F99AE" FontSize="11"/>
+                                <TextBlock Text="粘贴链接 → 解析 → 选画质 → 下载；B站登录 Cookie 可解锁 1080P+ / 4K" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button Click="OpenDownloadDir_Click" AutomationProperties.AutomationId="OpenDownloadDirBtn"
                                         Style="{StaticResource DlSecondaryBtn}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8B7;" FontSize="12"/><TextBlock Text="打开下载文件夹" VerticalAlignment="Center"/></StackPanel></Button>
                                 <Button Click="RefreshDl_Click" Style="{StaticResource DlSecondaryBtn}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE72C;" FontSize="12"/><TextBlock Text="刷新任务" VerticalAlignment="Center"/></StackPanel></Button>
@@ -406,10 +499,14 @@
                         </Grid>
 
                         <!-- URL + 解析 -->
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBox x:Name="UrlBox" Width="920" Height="38" Style="{StaticResource DlTextBoxStyle}"
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="UrlBox" Grid.Column="0" Height="38" Style="{StaticResource DlTextBoxStyle}"
                                      PlaceholderText="粘贴视频链接（B站 / YouTube 等）"/>
-                            <Button Click="ParseBtn_Click" Style="{StaticResource DlPrimaryBtn}" Height="38" MinWidth="96">
+                            <Button Grid.Column="1" Click="ParseBtn_Click" Style="{StaticResource DlPrimaryBtn}" Height="38" MinWidth="96">
                                 <Button.Resources>
                                     <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
                                     <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
@@ -418,7 +515,7 @@
                                 </Button.Resources>
                                 <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE721;" FontSize="12"/><TextBlock Text="解析" VerticalAlignment="Center"/></StackPanel>
                             </Button>
-                        </StackPanel>
+                        </Grid>
                         </StackPanel>
                         </Border>
 
@@ -596,123 +693,145 @@
                 </ScrollViewer>
 
                 <!-- 合集页 -->
-                <Grid x:Name="CollectionsPanel" Visibility="Collapsed" Margin="24,16" ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <!-- 合集列表 -->
-                    <Grid Grid.Column="0" RowSpacing="10">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <TextBlock Text="合集" FontSize="24" FontWeight="SemiBold">
-                                <TextBlock.Foreground>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Color="#F2FAFF" Offset="0"/>
-                                        <GradientStop Color="#9BD9FF" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </TextBlock.Foreground>
-                            </TextBlock>
-                            <Button Content="＋ 新建合集" Click="NewPlaylist_Click" Style="{StaticResource TopPrimary}"
-                                    HorizontalAlignment="Right" FontSize="11.5" Padding="14,5" CornerRadius="15">
-                                <Button.Resources>
-                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
-                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
-                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
-                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
-                    </Button.Resources>
-                            </Button>
-                        </Grid>
-                        <Border Grid.Row="1" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="14" Padding="8">
-                        <ListView x:Name="PlaylistList" SelectionMode="Single" Background="Transparent"
-                                  SelectionChanged="Playlist_SelectionChanged"
-                                  ScrollViewer.VerticalScrollMode="Enabled">
-                            <ListView.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#0E1925" BorderBrush="#1B2A39" BorderThickness="1"
-                                            CornerRadius="10" Margin="0,0,0,6" Padding="10,7">
-                                        <Grid>
-                                            <StackPanel Padding="2,1">
-                                                <TextBlock Text="{Binding Name}" Foreground="#EAF6FF" FontSize="13.5" FontWeight="SemiBold"/>
-                                                <TextBlock Text="{Binding CountText}" Foreground="#7F99AE" FontSize="10.5"/>
-                                            </StackPanel>
-                                            <Button Tag="{Binding}" Click="PlaylistDelete_Click"
-                                                    Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                    Background="#0DFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" Foreground="#8FA8BD"
-                                                    CornerRadius="8" FontSize="12" Padding="0" ToolTipService.ToolTip="删除合集"><FontIcon Glyph="&#xE74D;" FontSize="11"/></Button>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                        </Border>
-                    </Grid>
-                    <!-- 合集内视频：与首页同款卡片（封面 + 时长 + 标题 + UP主/画质） -->
-                    <Grid Grid.Column="1" RowSpacing="10">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock x:Name="CollTitle" Grid.Row="0" Text="合集内容" FontSize="24" FontWeight="SemiBold">
-                            <TextBlock.Foreground>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#F2FAFF" Offset="0"/>
-                                    <GradientStop Color="#9BD9FF" Offset="1"/>
-                                </LinearGradientBrush>
-                            </TextBlock.Foreground>
-                        </TextBlock>
-                        <Border x:Name="CollEmptyState" Grid.Row="1" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="30">
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="34" Foreground="#5B8CFF" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="CollEmptyTitle" Text="选择一个合集" Foreground="#EAF6FF" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="CollEmptyHint" Text="从左侧选择合集查看视频，或点「＋ 新建合集」创建新的收藏分组。" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Grid x:Name="CollectionsPanel" Visibility="Collapsed" Margin="24,16" RowSpacing="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <!-- 统一 Hero 页头 -->
+                    <Border Grid.Row="0" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="18,16">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock Text="合集" FontSize="28" FontWeight="SemiBold">
+                                    <TextBlock.Foreground>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#F2FAFF" Offset="0"/>
+                                            <GradientStop Color="#9BD9FF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                                <TextBlock Text="将本地视频按主题或系列分组整理，支持拖拽调整播放顺序" Foreground="#7F99AE" FontSize="12"/>
                             </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Border Background="#0BFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="11" Padding="10,4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CollCountText" Text="合集列表" Foreground="#8FA8BD" FontSize="11"/>
+                                </Border>
+                                <Button Content="＋ 新建合集" Click="NewPlaylist_Click" Style="{StaticResource TopPrimary}"
+                                        FontSize="12" Padding="14,6" CornerRadius="15">
+                                    <Button.Resources>
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#8BE7FF"/>
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#5B8CFF"/>
+                                        <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#04131F"/>
+                                        <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#04131F"/>
+                                    </Button.Resources>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <!-- 合集列表 + 内容区 -->
+                    <Grid Grid.Row="1" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="300"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- 左侧合集列表 -->
+                        <Border Grid.Column="0" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="10">
+                            <Grid RowSpacing="8">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="4,2,4,2">
+                                    <Border Width="3" Height="14" Background="{StaticResource Pink}" CornerRadius="2" VerticalAlignment="Center"/>
+                                    <TextBlock Text="我的合集" Foreground="#DDEBF6" FontSize="13" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <ListView x:Name="PlaylistList" Grid.Row="1" SelectionMode="Single" Background="Transparent"
+                                          SelectionChanged="Playlist_SelectionChanged"
+                                          ScrollViewer.VerticalScrollMode="Enabled">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#0E1925" BorderBrush="#1B2A39" BorderThickness="1"
+                                                    CornerRadius="10" Margin="0,0,0,6" Padding="10,7">
+                                                <Grid>
+                                                    <StackPanel Padding="2,1" Margin="0,0,34,0">
+                                                        <TextBlock Text="{Binding Name}" Foreground="#EAF6FF" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding CountText}" Foreground="#7F99AE" FontSize="10.5"/>
+                                                    </StackPanel>
+                                                    <Button Tag="{Binding}" Click="PlaylistDelete_Click"
+                                                            Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                            Background="#0DFFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" Foreground="#8FA8BD"
+                                                            CornerRadius="8" FontSize="12" Padding="0" ToolTipService.ToolTip="删除合集"><FontIcon Glyph="&#xE74D;" FontSize="11"/></Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </Grid>
                         </Border>
-                        <GridView x:Name="CollItems" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="CollItem_Click" CanReorderItems="True" AllowDrop="True"
-                                  Background="Transparent" Padding="0,0,0,16">
-                            <GridView.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1"
-                                            CornerRadius="16" Padding="8" Margin="0,0,14,18">
-                                    <StackPanel Width="248" Spacing="7">
-                                        <Border Height="142" CornerRadius="10" Background="{Binding ThumbBrush}">
-                                            <Grid>
-                                                <Image Source="{Binding Cover}" Stretch="UniformToFill"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Title}" Visibility="{Binding PlaceholderVisibility}"
-                                                           Foreground="{StaticResource TextSub}" FontSize="12"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                                                           TextTrimming="CharacterEllipsis" MaxLines="3" Margin="12"/>
-                                                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6"
-                                                        CornerRadius="4" Padding="5,1" Background="Transparent">
-                                                    <TextBlock Text="{Binding DurationText}" Foreground="#FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                                                </Border>
-                                                <Button Content="✕" Tag="{Binding}" Click="CollItemRemove_Click"
-                                                        Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
-                                                        Background="#CC000000" BorderThickness="0" Foreground="{StaticResource TextMain}"
-                                                        FontSize="12" Padding="0" ToolTipService.ToolTip="从合集移除"/>
+                        <!-- 合集内视频：与首页同款卡片（封面 + 时长 + 标题 + UP主/画质） -->
+                        <Grid Grid.Column="1" RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Border Width="3" Height="16" Background="{StaticResource Pink}" CornerRadius="2" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="CollTitle" Text="合集内容" Foreground="#EAF6FF" FontSize="17" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <Border x:Name="CollEmptyState" Grid.Row="1" Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1" CornerRadius="16" Padding="30">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="34" Foreground="#5B8CFF" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="CollEmptyTitle" Text="选择一个合集" Foreground="#EAF6FF" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="CollEmptyHint" Text="从左侧选择合集查看视频，或点「＋ 新建合集」创建新的收藏分组。" Foreground="#7F99AE" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <GridView x:Name="CollItems" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="CollItem_Click" CanReorderItems="True" AllowDrop="True"
+                                      Background="Transparent" Padding="0,0,0,16">
+                                <GridView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#0C1621" BorderBrush="#1B2A39" BorderThickness="1"
+                                                CornerRadius="16" Padding="8" Margin="0,0,14,18">
+                                        <StackPanel Width="248" Spacing="7">
+                                            <Border Height="142" CornerRadius="10" Background="{Binding ThumbBrush}">
+                                                <Grid>
+                                                    <Image Source="{Binding Cover}" Stretch="UniformToFill"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Title}" Visibility="{Binding PlaceholderVisibility}"
+                                                               Foreground="{StaticResource TextSub}" FontSize="12"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                               TextTrimming="CharacterEllipsis" MaxLines="3" Margin="12"/>
+                                                    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6"
+                                                            CornerRadius="6" Padding="5,1" Background="#B3000000">
+                                                        <TextBlock Text="{Binding DurationText}" Foreground="#FFFFFF" FontSize="10.5" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <Button Content="✕" Tag="{Binding}" Click="CollItemRemove_Click"
+                                                            Width="26" Height="26" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
+                                                            Background="#CC000000" BorderThickness="0" Foreground="{StaticResource TextMain}"
+                                                            FontSize="12" Padding="0" ToolTipService.ToolTip="从合集移除"/>
+                                                </Grid>
+                                            </Border>
+                                            <!-- ★ 标题固定占两行高度（20px 行高×2）：原来不固定，标题两行的卡片会把下面的
+                                                 「P几 / 作者」那一行挤出卡片（首页修过同样的问题，合集漏改了） -->
+                                            <Grid Height="40" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextMain}" FontSize="14"
+                                                           MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Top"/>
                                             </Grid>
+                                            <Grid>
+                                                <TextBlock Text="{Binding Pos}" Foreground="{StaticResource TextSub}" FontSize="12"/>
+                                                <TextBlock Text="{Binding UpName}" Foreground="{StaticResource Pink}" FontSize="12" HorizontalAlignment="Right"
+                                                           TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="140"/>
+                                            </Grid>
+                                        </StackPanel>
                                         </Border>
-                                        <!-- ★ 标题固定占两行高度（20px 行高×2）：原来不固定，标题两行的卡片会把下面的
-                                             「P几 / 作者」那一行挤出卡片（首页修过同样的问题，合集漏改了） -->
-                                        <Grid Height="40" VerticalAlignment="Top">
-                                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextMain}" FontSize="14"
-                                                       MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Top"/>
-                                        </Grid>
-                                        <Grid>
-                                            <TextBlock Text="{Binding Pos}" Foreground="{StaticResource TextSub}" FontSize="12"/>
-                                            <TextBlock Text="{Binding UpName}" Foreground="{StaticResource Pink}" FontSize="12" HorizontalAlignment="Right"
-                                                       TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="140"/>
-                                        </Grid>
-                                    </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </GridView.ItemTemplate>
-                        </GridView>
+                                    </DataTemplate>
+                                </GridView.ItemTemplate>
+                            </GridView>
+                        </Grid>
                     </Grid>
                 </Grid>
             </Grid>

@@ -11,6 +11,7 @@ public class VideoItem
     public string Plays { get; set; } = "";
     public string Danmaku { get; set; } = "";
     public string Duration { get; set; } = "";
+    public int DurationMs { get; set; }
     public string FilePath { get; set; } = "";
     public int Id { get; set; }   // 数据库视频 id（删除用；0=本地文件无记录）
     // ★ 一个卡片 = 一个视频的一个分P（可能有多画质版本）：删除时按 (Bvid, Page) 把整个视频删干净，
