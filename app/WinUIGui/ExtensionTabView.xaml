@@ -7,7 +7,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <Grid Margin="24,16" RowSpacing="10">
+    <Grid Margin="24,20" RowSpacing="10" RequestedTheme="Dark">
         <Grid.Resources>
             <LinearGradientBrush x:Key="LibAccentGradient" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#7CD6FF" Offset="0"/>
