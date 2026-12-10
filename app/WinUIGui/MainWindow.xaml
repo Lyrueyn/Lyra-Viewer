@@ -24,7 +24,7 @@
         <Grid.Resources>
             <SolidColorBrush x:Key="NavBar" Color="#0B141F"/>
             <SolidColorBrush x:Key="Card" Color="#111C28"/>
-            <SolidColorBrush x:Key="Pink" Color="#FB7299"/>
+            <SolidColorBrush x:Key="Pink" Color="#66CCFF"/>
             <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="TextSub" Color="#9BA0A5"/>
             <!-- ★ 下载中心配色：深色卡片化，统一用 天依粉 + 深灰（原来 Cookie 面板米白、按钮红/蓝/粉混用，和深色主题冲突） -->
