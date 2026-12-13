@@ -52,7 +52,11 @@ namespace WinUIGui
             MotionHelper.AttachButtonSpring(NewFileBtn);
             LibraryGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(LibraryGrid_PointerMoved), true);
             LibraryGrid.PointerExited += LibraryGrid_PointerExited;
-            Loaded += (_, _) => Refresh();
+            Loaded += (_, _) =>
+            {
+                MotionHelper.StartShimmerSweep(LibHeroSheen, -300f, 1750f, 8);
+                Refresh();
+            };
         }
 
         private void LibraryGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

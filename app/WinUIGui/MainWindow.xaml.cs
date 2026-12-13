@@ -136,7 +136,10 @@ public sealed partial class MainWindow : Window
         {
             rootFe.Loaded += (_, _) =>
             {
-                MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2);
+                MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4);
+                MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 4);
+                MotionHelper.StartSlowSpin(AuroraStarRing, 34);
+                MotionHelper.StartShimmerSweep(HomeHeroSheen, -300f, 1750f, 7);
                 MoveNavIndicatorTo(_activeTab, instant: true);
                 MoveExtFilterSlider(_extFilterMode, instant: true);
             };
@@ -496,16 +499,16 @@ public sealed partial class MainWindow : Window
 
     private void TopSearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x7C, 0xD6, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x0E, 0x1E, 0x32));
-        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x7C, 0xD6, 0xFF));
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x84, 0xF2, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x18, 0x33, 0x5A));
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8C, 0xF4, 0xFF));
     }
 
     private void TopSearchBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x26, 0xA9, 0xD7, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x0C, 0x19, 0x28));
-        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6F, 0x91, 0xA8));
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x48, 0x9C, 0xEB, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x88, 0x14, 0x29, 0x47));
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8C, 0xC4, 0xE8));
     }
 
     private void CookieDrawerToggle_Click(object sender, RoutedEventArgs e)
@@ -662,8 +665,8 @@ public sealed partial class MainWindow : Window
         var res = ((FrameworkElement)Content).Resources;   // 根 Grid 的资源字典
         Brush accent = res.TryGetValue("Pink", out var p) && p is Brush pb ? pb : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x66, 0xCC, 0xFF));
         Brush sub = res.TryGetValue("TextSub", out var s) && s is Brush sb ? sb : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x9B, 0xA0, 0xA5));
-        var activeBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x22, 0x66, 0xCC, 0xFF));
-        var activeLine = new SolidColorBrush(Windows.UI.Color.FromArgb(0x44, 0x7C, 0xD6, 0xFF));
+        var activeBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x36, 0x7C, 0xEE, 0xFF));
+        var activeLine = new SolidColorBrush(Windows.UI.Color.FromArgb(0x70, 0x9E, 0xF2, 0xFF));
         var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var fixedNavs = new[] { (HomeNav, "home"), (DlNav, "download"), (CollNav, "collections"), (ExtNav, "extensions") };
         foreach (var (btn, tag) in fixedNavs)
@@ -1371,15 +1374,15 @@ public sealed partial class MainWindow : Window
     {
         Brush idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br
             ? br
-            : new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, 0xA9, 0xD7, 0xFF));
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(0x52, 0x9E, 0xF2, 0xFF));
         var card = new Border
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB4, 11, 22, 36)),
-            CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(16, 14, 16, 14),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xA6, 23, 45, 78)),
+            CornerRadius = new CornerRadius(18),
+            Padding = new Thickness(18, 15, 18, 15),
             BorderBrush = idleBorder,
             BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 0, 0, 2),
+            Margin = new Thickness(0, 0, 0, 3),
         };
         card.PointerEntered += (_, _) => MotionHelper.SetCardHoverState(card, null, card, true, idleBorder);
         card.PointerExited += (_, _) => MotionHelper.SetCardHoverState(card, null, card, false, idleBorder);
@@ -1394,45 +1397,45 @@ public sealed partial class MainWindow : Window
         if (key.Contains("editor") || key.Contains("编辑"))
         {
             glyph = "\uE70F";
-            c1 = Windows.UI.Color.FromArgb(0x34, 0x9A, 0x7B, 0xFF);
-            c2 = Windows.UI.Color.FromArgb(0x22, 0x5B, 0x8C, 0xFF);
+            c1 = Windows.UI.Color.FromArgb(0x66, 0xB4, 0x90, 0xFF);
+            c2 = Windows.UI.Color.FromArgb(0x44, 0xF0, 0x93, 0xFB);
         }
         else if (key.Contains("note") || key.Contains("笔记"))
         {
             glyph = "\uE70B";
-            c1 = Windows.UI.Color.FromArgb(0x34, 0x5C, 0xE1, 0xE6);
-            c2 = Windows.UI.Color.FromArgb(0x22, 0x66, 0xCC, 0xFF);
+            c1 = Windows.UI.Color.FromArgb(0x66, 0x5C, 0xF0, 0xE6);
+            c2 = Windows.UI.Color.FromArgb(0x44, 0x66, 0xCC, 0xFF);
         }
         else if (key.Contains("epub") || key.Contains("pdf") || key.Contains("txt") || key.Contains("html") || key.Contains("阅读"))
         {
             glyph = "\uE82D";
-            c1 = Windows.UI.Color.FromArgb(0x34, 0x66, 0xCC, 0xFF);
-            c2 = Windows.UI.Color.FromArgb(0x22, 0x5B, 0x8C, 0xFF);
+            c1 = Windows.UI.Color.FromArgb(0x66, 0x7C, 0xEE, 0xFF);
+            c2 = Windows.UI.Color.FromArgb(0x44, 0x6A, 0x9E, 0xFF);
         }
         else
         {
             glyph = "\uEA86";
-            c1 = Windows.UI.Color.FromArgb(0x34, 0xFF, 0xB8, 0x6C);
-            c2 = Windows.UI.Color.FromArgb(0x22, 0xFF, 0x7B, 0x8E);
+            c1 = Windows.UI.Color.FromArgb(0x66, 0xFF, 0xC4, 0x78);
+            c2 = Windows.UI.Color.FromArgb(0x44, 0xFF, 0x86, 0xA8);
         }
         var bg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
         bg.GradientStops.Add(new GradientStop { Color = c1, Offset = 0 });
         bg.GradientStops.Add(new GradientStop { Color = c2, Offset = 1 });
         return new Border
         {
-            Width = 42,
-            Height = 42,
-            CornerRadius = new CornerRadius(13),
+            Width = 44,
+            Height = 44,
+            CornerRadius = new CornerRadius(14),
             Background = bg,
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x38, 0xB8, 0xE6, 0xFF)),
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x66, 0xD2, 0xF4, 0xFF)),
             BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 14, 0),
             Child = new FontIcon
             {
                 Glyph = glyph,
-                FontSize = 18,
-                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xF7, 0xFF)),
+                FontSize = 19,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFA, 0xFD, 0xFF)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
@@ -1447,26 +1450,27 @@ public sealed partial class MainWindow : Window
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(1, 1),
         };
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 124, 214, 255), Offset = 0 });
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 91, 140, 255), Offset = 1 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 132, 242, 255), Offset = 0 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 102, 182, 255), Offset = 0.52 });
+        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 179, 146, 255), Offset = 1 });
         var button = new Button
         {
             Content = text,
-            Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(28, 255, 107, 134) : Windows.UI.Color.FromArgb(18, 255, 255, 255)),
-            Foreground = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(255, 4, 19, 31) : (danger ? Windows.UI.Color.FromArgb(255, 255, 158, 176) : Windows.UI.Color.FromArgb(255, 224, 238, 250))),
-            BorderBrush = new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(65, 255, 107, 134) : Windows.UI.Color.FromArgb(34, 169, 215, 255)),
+            Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(46, 255, 117, 151) : Windows.UI.Color.FromArgb(32, 255, 255, 255)),
+            Foreground = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(255, 7, 24, 46) : (danger ? Windows.UI.Color.FromArgb(255, 255, 208, 220) : Windows.UI.Color.FromArgb(255, 242, 250, 255))),
+            BorderBrush = new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(100, 255, 138, 168) : Windows.UI.Color.FromArgb(62, 158, 235, 255)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(15),
-            Padding = new Thickness(13, 5, 13, 5),
+            Padding = new Thickness(14, 5, 14, 5),
             FontSize = 11.5,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         };
         if (primary)
         {
-            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 146, 232, 255));
-            button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 91, 140, 255));
-            button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
-            button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
+            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 166, 246, 255));
+            button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 116, 184, 255));
+            button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 7, 24, 46));
+            button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 7, 24, 46));
         }
         MotionHelper.AttachButtonSpring(button);
         return button;
