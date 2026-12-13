@@ -26,6 +26,7 @@ namespace WinUIGui
         private string _searchQuery = "";
         private string _sortMode = "default";
         private bool _showActions;
+        private GridViewItem? _hoveredBookItem;
         private bool IsProjectMode => _def.Library.ProjectMode;
 
         public string ExtensionId => _def.Info.Id;
@@ -46,7 +47,69 @@ namespace WinUIGui
                 NewFileBtn.Content = def.Library.NewLabel;
                 NewFileBtn.Visibility = Visibility.Visible;
             }
+            MotionHelper.AttachButtonSpring(OpenFileBtn);
+            MotionHelper.AttachButtonSpring(AddFileBtn);
+            MotionHelper.AttachButtonSpring(NewFileBtn);
+            LibraryGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(LibraryGrid_PointerMoved), true);
+            LibraryGrid.PointerExited += LibraryGrid_PointerExited;
             Loaded += (_, _) => Refresh();
+        }
+
+        private void LibraryGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+        {
+            if (!args.InRecycleQueue && args.Phase == 0)
+                MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+        }
+
+        private void LibraryGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            var item = FindAncestor<GridViewItem>(e.OriginalSource as DependencyObject);
+            if (ReferenceEquals(item, _hoveredBookItem)) return;
+            if (_hoveredBookItem != null) ApplyBookHover(_hoveredBookItem, false);
+            _hoveredBookItem = item;
+            if (item != null) ApplyBookHover(item, true);
+        }
+
+        private void LibraryGrid_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (_hoveredBookItem == null) return;
+            ApplyBookHover(_hoveredBookItem, false);
+            _hoveredBookItem = null;
+        }
+
+        private void ApplyBookHover(GridViewItem item, bool hovered)
+        {
+            Border? outerBorder = null;
+            FrameworkElement? coverImg = null;
+            foreach (var child in Descendants(item))
+            {
+                if (outerBorder == null && child is Border b && b.CornerRadius.TopLeft >= 14) outerBorder = b;
+                if (coverImg == null && child is Image img && img.Name == "BookCoverImg") coverImg = img;
+                if (outerBorder != null && coverImg != null) break;
+            }
+            Brush? idleBorder = LibRoot.Resources.TryGetValue("LibGlassBorder", out var gb) && gb is Brush br ? br : null;
+            MotionHelper.SetCardHoverState(outerBorder ?? (FrameworkElement)item, coverImg, outerBorder, hovered, idleBorder);
+        }
+
+        private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
+        {
+            while (node != null)
+            {
+                if (node is T match) return match;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return null;
+        }
+
+        private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var d in Descendants(child)) yield return d;
+            }
         }
 
         public void SetSearchQuery(string query)

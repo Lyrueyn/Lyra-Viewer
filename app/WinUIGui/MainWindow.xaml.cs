@@ -109,26 +109,38 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         try
         {
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(AppTitleBarDragRegion);
             var bar = AppWindow.TitleBar;
-            var bg = Windows.UI.Color.FromArgb(255, 9, 16, 25);
-            var inactive = Windows.UI.Color.FromArgb(255, 12, 20, 30);
-            var fg = Microsoft.UI.Colors.White;
-            bar.BackgroundColor = bg;
-            bar.InactiveBackgroundColor = inactive;
-            bar.ForegroundColor = fg;
-            bar.InactiveForegroundColor = Windows.UI.Color.FromArgb(255, 150, 170, 188);
+            var fg = Windows.UI.Color.FromArgb(255, 224, 240, 255);
+            var inactiveFg = Windows.UI.Color.FromArgb(255, 130, 154, 176);
             bar.ButtonBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
             bar.ButtonInactiveBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
             bar.ButtonForegroundColor = fg;
-            bar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(255, 150, 170, 188);
-            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
-            bar.ButtonHoverForegroundColor = fg;
-            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(24, 255, 255, 255);
-            bar.ButtonPressedForegroundColor = fg;
+            bar.ButtonInactiveForegroundColor = inactiveFg;
+            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(32, 124, 214, 255);
+            bar.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
+            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(52, 102, 204, 255);
+            bar.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
         }
         catch { }
         CardGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CardGrid_PointerMoved), true);
         CardGrid.PointerExited += CardGrid_PointerExited;
+        CollItems.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CollItems_PointerMoved), true);
+        CollItems.PointerExited += CollItems_PointerExited;
+        MotionHelper.AttachButtonSpring(CheckUpdateBtn);
+        MotionHelper.AttachButtonSpring(OpenVideoBtn);
+        MotionHelper.AttachButtonSpring(AddVideoBtn);
+        MotionHelper.AttachButtonSpring(CookieDrawerToggleBtn);
+        if (Content is FrameworkElement rootFe)
+        {
+            rootFe.Loaded += (_, _) =>
+            {
+                MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2);
+                MoveNavIndicatorTo(_activeTab, instant: true);
+                MoveExtFilterSlider(_extFilterMode, instant: true);
+            };
+        }
         AppVersionText.Text = "v" + UpdateChecker.CurrentVersionText;
         try
         {
@@ -481,31 +493,87 @@ public sealed partial class MainWindow : Window
         else TopSearchBox.PlaceholderText = "搜索…";
     }
 
+    private void TopSearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x7C, 0xD6, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x0E, 0x1E, 0x32));
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x7C, 0xD6, 0xFF));
+    }
+
+    private void TopSearchBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x26, 0xA9, 0xD7, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x0C, 0x19, 0x28));
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x6F, 0x91, 0xA8));
+    }
+
+    private void CookieDrawerToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = CookieDrawerBody.Visibility != Visibility.Visible;
+        CookieDrawerBody.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        CookieDrawerToggleText.Text = open ? "收起配置" : "展开配置";
+        CookieDrawerChevron.Glyph = open ? "\uE70E" : "\uE70D";
+        if (open) MotionHelper.AnimatePageEnter(CookieDrawerBody);
+    }
+
     private void ExtFilter_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string mode)
         {
             _extFilterMode = mode;
             UpdateExtFilterChipStyles();
+            MoveExtFilterSlider(mode, instant: false);
             RefreshExtensionsPage(rebuildTabs: false);
         }
     }
 
     private void UpdateExtFilterChipStyles()
     {
-        var activeBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x22, 0x66, 0xCC, 0xFF));
-        var activeBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x44, 0x7C, 0xD6, 0xFF));
-        var activeFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xEA, 0xF6, 0xFF));
-        var idleBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
-        var idleBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
-        var idleFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x9B, 0xB3, 0xC7));
+        var activeFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF2, 0xFA, 0xFF));
+        var idleFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8C, 0xA3, 0xB8));
         foreach (var (btn, mode) in new[] { (ExtFilterAllBtn, "all"), (ExtFilterInstalledBtn, "installed"), (ExtFilterAvailableBtn, "available") })
         {
             bool on = mode == _extFilterMode;
-            btn.Background = on ? activeBg : idleBg;
-            btn.BorderBrush = on ? activeBorder : idleBorder;
             btn.Foreground = on ? activeFg : idleFg;
+            btn.FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         }
+    }
+
+    private void MoveExtFilterSlider(string mode, bool instant)
+    {
+        try
+        {
+            Button target = mode switch
+            {
+                "installed" => ExtFilterInstalledBtn,
+                "available" => ExtFilterAvailableBtn,
+                _ => ExtFilterAllBtn,
+            };
+            if (target.ActualWidth <= 0 || ExtFilterTrack == null) return;
+            var pt = target.TransformToVisual(ExtFilterTrack).TransformPoint(new Windows.Foundation.Point(0, 0));
+            MotionHelper.AnimateSegmentX(ExtFilterSlider, (float)pt.X, target.ActualWidth, instant);
+        }
+        catch { }
+    }
+
+    private void MoveNavIndicatorTo(string tag, bool instant)
+    {
+        try
+        {
+            Button? target = tag switch
+            {
+                "home" => HomeNav,
+                "download" => DlNav,
+                "collections" => CollNav,
+                "extensions" => ExtNav,
+                _ => _extensionNavButtons.TryGetValue(tag, out var eb) ? eb : null,
+            };
+            if (target == null || target.ActualHeight <= 0 || NavContainer == null) return;
+            var pt = target.TransformToVisual(NavContainer).TransformPoint(new Windows.Foundation.Point(0, 0));
+            float y = (float)(pt.Y + (target.ActualHeight - NavActiveIndicator.Height) * 0.5 - 12.0);
+            MotionHelper.AnimateIndicatorY(NavActiveIndicator, y, instant);
+        }
+        catch { }
     }
 
     private void ApplyCollectionsFilter()
@@ -564,9 +632,23 @@ public sealed partial class MainWindow : Window
             HomeEmptyState.Visibility = home && _allCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             HomeNoMatchState.Visibility = Visibility.Collapsed;
             UpdateNavHighlight(tag);   // ★ 以前只切面板、没切颜色 → "首页"永远是粉色
+            MoveNavIndicatorTo(tag, instant: false);
+            UIElement? activeView = tag switch
+            {
+                "home" => CardGrid,
+                "download" => DownloadPanel,
+                "collections" => CollectionsPanel,
+                "extensions" => ExtensionsPanel,
+                _ => isExtensionTab ? ExtensionTabsHost : null,
+            };
+            MotionHelper.AnimatePageEnter(activeView);
             if (home) ApplyHomeFilterAndSort();
             if (tag == "collections") LoadPlaylistsAsync();
-            if (tag == "extensions") RefreshExtensionsPage();
+            if (tag == "extensions")
+            {
+                RefreshExtensionsPage();
+                DispatcherQueue.TryEnqueue(() => MoveExtFilterSlider(_extFilterMode, instant: true));
+            }
         }
     }
 
@@ -680,6 +762,8 @@ public sealed partial class MainWindow : Window
                         });
                     }
                     CollTitle.Text = pl.Name;   // 名称里通常已含"（合集 11P）"，不再重复追加数量
+                    CollSubTitle.Text = vms.Count > 0 ? $"共 {vms.Count} 个视频 · 支持拖拽调整播放顺序" : "该合集暂无视频";
+                    CollBannerBg.Source = vms.FirstOrDefault(x => x.Cover != null)?.Cover;
                     // ★ 拖拽排序：填进 ObservableCollection（CollItems 在构造里已绑定它）
                     _allCollItems = vms;
                     _collLoading = true;
@@ -718,21 +802,70 @@ public sealed partial class MainWindow : Window
 
     // 把首页卡片加入合集（＋ 按钮）：弹出合集菜单，选一个即加入；也可新建合集并加入
     private GridViewItem? _hoveredVideoItem;
+    private GridViewItem? _hoveredCollItem;
+
+    private void CardGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.Phase == 0)
+            MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+    }
+
+    private void CollItems_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.Phase == 0)
+            MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+    }
 
     private void CardGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         var item = FindAncestor<GridViewItem>(e.OriginalSource as DependencyObject);
         if (ReferenceEquals(item, _hoveredVideoItem)) return;
-        if (_hoveredVideoItem != null) SetVideoCardActions(_hoveredVideoItem, false);
+        if (_hoveredVideoItem != null) SetVideoCardHover(_hoveredVideoItem, false);
         _hoveredVideoItem = item;
-        if (item != null) SetVideoCardActions(item, true);
+        if (item != null) SetVideoCardHover(item, true);
     }
 
     private void CardGrid_PointerExited(object sender, PointerRoutedEventArgs e)
     {
         if (_hoveredVideoItem == null) return;
-        SetVideoCardActions(_hoveredVideoItem, false);
+        SetVideoCardHover(_hoveredVideoItem, false);
         _hoveredVideoItem = null;
+    }
+
+    private void CollItems_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        var item = FindAncestor<GridViewItem>(e.OriginalSource as DependencyObject);
+        if (ReferenceEquals(item, _hoveredCollItem)) return;
+        if (_hoveredCollItem != null) ApplyCardGlassHover(_hoveredCollItem, false);
+        _hoveredCollItem = item;
+        if (item != null) ApplyCardGlassHover(item, true);
+    }
+
+    private void CollItems_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (_hoveredCollItem == null) return;
+        ApplyCardGlassHover(_hoveredCollItem, false);
+        _hoveredCollItem = null;
+    }
+
+    private void SetVideoCardHover(GridViewItem item, bool hovered)
+    {
+        SetVideoCardActions(item, hovered);
+        ApplyCardGlassHover(item, hovered);
+    }
+
+    private void ApplyCardGlassHover(GridViewItem item, bool hovered)
+    {
+        Border? outerBorder = null;
+        FrameworkElement? coverImg = null;
+        foreach (var child in Descendants(item))
+        {
+            if (outerBorder == null && child is Border b && b.CornerRadius.TopLeft >= 14) outerBorder = b;
+            if (coverImg == null && child is Image img && img.Name == "CoverImg") coverImg = img;
+            if (outerBorder != null && coverImg != null) break;
+        }
+        Brush? idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br ? br : null;
+        MotionHelper.SetCardHoverState(outerBorder ?? (FrameworkElement)item, coverImg, outerBorder, hovered, idleBorder);
     }
 
     private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
@@ -1234,14 +1367,73 @@ public sealed partial class MainWindow : Window
 
     private Border MakeExtCard()
     {
-        return new Border
+        Brush idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br
+            ? br
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, 0xA9, 0xD7, 0xFF));
+        var card = new Border
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 12, 22, 33)),
-            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB4, 11, 22, 36)),
+            CornerRadius = new CornerRadius(16),
             Padding = new Thickness(16, 14, 16, 14),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 27, 42, 57)),
+            BorderBrush = idleBorder,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 0, 2),
+        };
+        card.PointerEntered += (_, _) => MotionHelper.SetCardHoverState(card, null, card, true, idleBorder);
+        card.PointerExited += (_, _) => MotionHelper.SetCardHoverState(card, null, card, false, idleBorder);
+        return card;
+    }
+
+    private static Border MakeExtIconBadge(string id, string name)
+    {
+        string key = (id + " " + name).ToLowerInvariant();
+        string glyph;
+        Windows.UI.Color c1, c2;
+        if (key.Contains("editor") || key.Contains("编辑"))
+        {
+            glyph = "\uE70F";
+            c1 = Windows.UI.Color.FromArgb(0x34, 0x9A, 0x7B, 0xFF);
+            c2 = Windows.UI.Color.FromArgb(0x22, 0x5B, 0x8C, 0xFF);
+        }
+        else if (key.Contains("note") || key.Contains("笔记"))
+        {
+            glyph = "\uE70B";
+            c1 = Windows.UI.Color.FromArgb(0x34, 0x5C, 0xE1, 0xE6);
+            c2 = Windows.UI.Color.FromArgb(0x22, 0x66, 0xCC, 0xFF);
+        }
+        else if (key.Contains("epub") || key.Contains("pdf") || key.Contains("txt") || key.Contains("html") || key.Contains("阅读"))
+        {
+            glyph = "\uE82D";
+            c1 = Windows.UI.Color.FromArgb(0x34, 0x66, 0xCC, 0xFF);
+            c2 = Windows.UI.Color.FromArgb(0x22, 0x5B, 0x8C, 0xFF);
+        }
+        else
+        {
+            glyph = "\uEA86";
+            c1 = Windows.UI.Color.FromArgb(0x34, 0xFF, 0xB8, 0x6C);
+            c2 = Windows.UI.Color.FromArgb(0x22, 0xFF, 0x7B, 0x8E);
+        }
+        var bg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        bg.GradientStops.Add(new GradientStop { Color = c1, Offset = 0 });
+        bg.GradientStops.Add(new GradientStop { Color = c2, Offset = 1 });
+        return new Border
+        {
+            Width = 42,
+            Height = 42,
+            CornerRadius = new CornerRadius(13),
+            Background = bg,
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x38, 0xB8, 0xE6, 0xFF)),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 14, 0),
+            Child = new FontIcon
+            {
+                Glyph = glyph,
+                FontSize = 18,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xF7, 0xFF)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
         };
     }
 
@@ -1258,31 +1450,32 @@ public sealed partial class MainWindow : Window
         var button = new Button
         {
             Content = text,
-            Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(20, 255, 107, 134) : Windows.UI.Color.FromArgb(18, 255, 255, 255)),
-            Foreground = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(255, 4, 19, 31) : (danger ? Windows.UI.Color.FromArgb(255, 255, 154, 174) : Windows.UI.Color.FromArgb(255, 221, 235, 246))),
-            BorderBrush = new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(55, 255, 107, 134) : Windows.UI.Color.FromArgb(32, 255, 255, 255)),
+            Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(28, 255, 107, 134) : Windows.UI.Color.FromArgb(18, 255, 255, 255)),
+            Foreground = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(255, 4, 19, 31) : (danger ? Windows.UI.Color.FromArgb(255, 255, 158, 176) : Windows.UI.Color.FromArgb(255, 224, 238, 250))),
+            BorderBrush = new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(65, 255, 107, 134) : Windows.UI.Color.FromArgb(34, 169, 215, 255)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(15),
-            Padding = new Thickness(12, 5, 12, 5),
+            Padding = new Thickness(13, 5, 13, 5),
             FontSize = 11.5,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         };
         if (primary)
         {
-            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 139, 231, 255));
+            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 146, 232, 255));
             button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 91, 140, 255));
             button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
             button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 4, 19, 31));
         }
+        MotionHelper.AttachButtonSpring(button);
         return button;
     }
 
     private UIElement BuildInstalledExtCard(ExtensionCatalog.ExtensionInfo ext)
     {
         var info = new StackPanel { Spacing = 3 };
-        info.Children.Add(new TextBlock { Text = ext.Name + "  v" + ext.Version, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        info.Children.Add(new TextBlock { Text = ext.Description, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 155, 160, 165)), FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        info.Children.Add(new TextBlock { Text = ext.Enabled ? "已启用" : "已禁用", Foreground = new SolidColorBrush(ext.Enabled ? Windows.UI.Color.FromArgb(255, 120, 200, 120) : Windows.UI.Color.FromArgb(255, 155, 160, 165)), FontSize = 11 });
+        info.Children.Add(new TextBlock { Text = ext.Name + "  v" + ext.Version, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 244, 250, 255)), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        info.Children.Add(new TextBlock { Text = ext.Description, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 142, 166, 186)), FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        info.Children.Add(new TextBlock { Text = ext.Enabled ? "已启用" : "已禁用", Foreground = new SolidColorBrush(ext.Enabled ? Windows.UI.Color.FromArgb(255, 110, 231, 160) : Windows.UI.Color.FromArgb(255, 142, 166, 186)), FontSize = 11 });
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var open = MakeExtButton("打开", true); open.Click += (_, _) => OpenExtension(ext); buttons.Children.Add(open);
@@ -1298,8 +1491,8 @@ public sealed partial class MainWindow : Window
             {
                 Text = updateLine,
                 Foreground = new SolidColorBrush(latest.Length > 0 && IsNewerVersion(latest, ext.Version)
-                    ? Windows.UI.Color.FromArgb(255, 255, 180, 90)
-                    : Windows.UI.Color.FromArgb(255, 155, 160, 165)),
+                    ? Windows.UI.Color.FromArgb(255, 255, 184, 108)
+                    : Windows.UI.Color.FromArgb(255, 127, 153, 174)),
                 FontSize = 11,
             });
             bool hasUpdate = latest.Length == 0 || IsNewerVersion(latest, ext.Version);
@@ -1313,25 +1506,31 @@ public sealed partial class MainWindow : Window
         var del = MakeExtButton("删除"); del.Click += (_, _) => DeleteExtension(ext); buttons.Children.Add(del);
 
         var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(info, 0); grid.Children.Add(info);
-        Grid.SetColumn(buttons, 1); grid.Children.Add(buttons);
+        var badge = MakeExtIconBadge(ext.Id, ext.Name);
+        Grid.SetColumn(badge, 0); grid.Children.Add(badge);
+        Grid.SetColumn(info, 1); grid.Children.Add(info);
+        Grid.SetColumn(buttons, 2); grid.Children.Add(buttons);
         var b = MakeExtCard(); b.Child = grid; return b;
     }
 
     private UIElement BuildAvailableExtCard(ExtensionCatalog.AvailableExtensionInfo av)
     {
         var info = new StackPanel { Spacing = 3 };
-        info.Children.Add(new TextBlock { Text = av.Name, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        info.Children.Add(new TextBlock { Text = av.Description, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 155, 160, 165)), FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        info.Children.Add(new TextBlock { Text = av.Name, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 244, 250, 255)), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        info.Children.Add(new TextBlock { Text = av.Description, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 142, 166, 186)), FontSize = 12, TextWrapping = TextWrapping.Wrap });
         var btn = MakeExtButton("下载安装", true);
         btn.Click += async (_, _) => await InstallExtensionAsync(av);
         var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(info, 0); grid.Children.Add(info);
-        Grid.SetColumn(btn, 1); grid.Children.Add(btn);
+        var badge = MakeExtIconBadge(av.Id, av.Name);
+        Grid.SetColumn(badge, 0); grid.Children.Add(badge);
+        Grid.SetColumn(info, 1); grid.Children.Add(info);
+        Grid.SetColumn(btn, 2); grid.Children.Add(btn);
         var b = MakeExtCard(); b.Child = grid; return b;
     }
 
