@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <Window
     x:Class="WinUIGui.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -154,8 +154,13 @@
             </Style>
         </Grid.Resources>
 
+        <Grid.RowDefinitions>
+            <RowDefinition Height="62"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
         <!-- 底层氛围画布：极光光晕 + 琉璃星轨装饰线（完全不拦截点击，GPU 慢呼吸浮动） -->
-        <Grid IsHitTestVisible="False">
+        <Grid Grid.RowSpan="2" IsHitTestVisible="False">
             <Ellipse x:Name="AuroraOrb1" Width="760" Height="760"
                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-220,-280,0,0">
                 <Ellipse.Fill>
@@ -183,11 +188,6 @@
                      Margin="0,-430,-210,0" Stroke="#089A7BFF" StrokeThickness="1"/>
         </Grid>
 
-        <Grid.RowDefinitions>
-            <RowDefinition Height="62"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
         <!-- 一体化无界顶部导航栏（融入系统标题栏，空白处直接拖拽窗口） -->
         <Grid Grid.Row="0">
             <Grid.Background>
@@ -197,14 +197,14 @@
                     <GradientStop Color="#CC070F1A" Offset="1"/>
                 </LinearGradientBrush>
             </Grid.Background>
-            <!-- 标题栏拖拽底板：置于控件下方，空白区域可自由拖动/双击最大化 -->
-            <Border x:Name="AppTitleBarDragRegion" Background="Transparent" Grid.ColumnSpan="4"/>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="138"/>
             </Grid.ColumnDefinitions>
+            <!-- 标题栏拖拽底板：置于控件下方，空白区域可自由拖动/双击最大化 -->
+            <Border x:Name="AppTitleBarDragRegion" Background="Transparent" Grid.ColumnSpan="4"/>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="16,0,10,0" IsHitTestVisible="False">
                 <Border Width="36" Height="36" CornerRadius="11">
@@ -899,7 +899,7 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <!-- 合集主题氛围头图条 -->
-                            <Border x:Name="CollBanner" Grid.Row="0" CornerRadius="16" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1" Background="#990C1725" MinHeight="58">
+                            <Border x:Name="CollBanner" Grid.Row="0" Height="82" CornerRadius="16" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1" Background="#990C1725">
                                 <Grid>
                                     <Image x:Name="CollBannerBg" Stretch="UniformToFill" Opacity="0.28" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                     <Border IsHitTestVisible="False" CornerRadius="15">

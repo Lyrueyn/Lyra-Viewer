@@ -179,6 +179,7 @@ public sealed partial class MainWindow : Window
         CollItems.ItemsSource = _collItems;
         _collItems.CollectionChanged += (_, _) => { RenumberCollItems(); SchedulePlaylistOrderSave(); };
         LoadVideosAsync();        // 首页卡片从后端视频库加载
+        _ = LoadCookieStatusAsync();        // ★ 显示 B站 Cookie 状态（下载页）
         _ = RefreshYtCookieStatusAsync();   // ★ 显示 YouTube Cookie 状态（下载页）
         DlTasksList.ItemsSource = _dlTasks;   // 绑定一次，后续就地更新（避免每轮重设 ItemsSource 闪烁）
         _poll = DispatcherQueue.CreateTimer();
@@ -643,6 +644,7 @@ public sealed partial class MainWindow : Window
             };
             MotionHelper.AnimatePageEnter(activeView);
             if (home) ApplyHomeFilterAndSort();
+            if (tag == "download") { _ = LoadCookieStatusAsync(); _ = RefreshYtCookieStatusAsync(); }
             if (tag == "collections") LoadPlaylistsAsync();
             if (tag == "extensions")
             {
