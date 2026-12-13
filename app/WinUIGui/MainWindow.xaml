@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <Window
     x:Class="WinUIGui.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -252,7 +252,7 @@
                 <ColumnDefinition Width="138"/>
             </Grid.ColumnDefinitions>
             <!-- 标题栏拖拽底板：置于控件下方，空白区域可自由拖动/双击最大化 -->
-            <Border x:Name="AppTitleBarDragRegion" Background="Transparent" Grid.ColumnSpan="4"/>
+            <Border x:Name="AppTitleBarDragRegion" Background="Transparent" Grid.Column="0" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"/>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,10,0" IsHitTestVisible="False">
                 <!-- 带呼吸光晕的「璃」晶棱徽章 -->
