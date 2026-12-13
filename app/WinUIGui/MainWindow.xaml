@@ -237,7 +237,7 @@
         </Grid>
 
         <!-- 一体化无界流光顶部导航栏 -->
-        <Grid Grid.Row="0">
+        <Grid x:Name="TopBar" Grid.Row="0">
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                     <GradientStop Color="#A8132746" Offset="0"/>
@@ -331,7 +331,7 @@
                 </Grid>
             </Border>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="6,0,8,0">
+            <StackPanel x:Name="TopBarActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="6,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,2,0">
                     <TextBlock Text="多视频窗口" Foreground="#DDEEFF" FontSize="12.5" VerticalAlignment="Center"/>
                     <ToggleSwitch x:Name="MultiWindowToggle" AutomationProperties.AutomationId="MultiWindowToggle"

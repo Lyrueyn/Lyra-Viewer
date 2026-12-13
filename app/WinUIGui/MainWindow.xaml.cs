@@ -124,6 +124,12 @@ public sealed partial class MainWindow : Window
             bar.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
         }
         catch { }
+        try
+        {
+            TopBar.Loaded += (_, _) => { TopBar.UpdateLayout(); UpdateTitleBarDragRegion(); };
+            TopBar.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTitleBarDragRegion);
+        }
+        catch { }
         CardGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CardGrid_PointerMoved), true);
         CardGrid.PointerExited += CardGrid_PointerExited;
         CollItems.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CollItems_PointerMoved), true);
@@ -307,6 +313,49 @@ public sealed partial class MainWindow : Window
                 _cards.Add(first);
                 VideoWindow.DmLog("[自测] 首页已把第一张卡片移到最后（模拟拖拽）");
             }
+        }
+        catch { }
+    }
+
+    // ★ 无界标题栏：整条顶栏可拖动，但搜索框/右侧操作区必须作为 Passthrough 区域交还给 XAML，
+    //   否则 SetTitleBar 会把开关和按钮的鼠标事件吞掉（v2.9.0 的真实回归）。
+    private void UpdateTitleBarDragRegion()
+    {
+        try
+        {
+            if (TopBar.ActualWidth <= 0 || AppWindow is null) return;
+            var source = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+            if (source == null) return;
+            var rects = new List<Windows.Graphics.RectInt32>();
+            AddTitleBarPassthrough(TopSearchBar, rects);
+            AddTitleBarPassthrough(TopBarActions, rects);
+            if (rects.Count == 0) return;
+            source.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, rects.ToArray());
+            Grid.SetColumn(AppTitleBarDragRegion, 0);
+            Grid.SetColumnSpan(AppTitleBarDragRegion, 4);
+        }
+        catch
+        {
+            // 旧系统不支持 Passthrough 时退回品牌区拖动，保证顶栏按钮仍可点击
+            Grid.SetColumn(AppTitleBarDragRegion, 0);
+            Grid.SetColumnSpan(AppTitleBarDragRegion, 1);
+        }
+    }
+
+    private void AddTitleBarPassthrough(FrameworkElement element, List<Windows.Graphics.RectInt32> rects)
+    {
+        if (element == null || element.Visibility != Visibility.Visible) return;
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return;
+        try
+        {
+            double scale = element.XamlRoot?.RasterizationScale ?? 1.0;
+            var transform = element.TransformToVisual(TopBar);
+            var bounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            rects.Add(new Windows.Graphics.RectInt32(
+                (int)Math.Round(bounds.X * scale),
+                (int)Math.Round(bounds.Y * scale),
+                (int)Math.Round(bounds.Width * scale),
+                (int)Math.Round(bounds.Height * scale)));
         }
         catch { }
     }
