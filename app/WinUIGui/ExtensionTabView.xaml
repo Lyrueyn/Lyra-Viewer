@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="WinUIGui.ExtensionTabView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -7,42 +7,69 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <Grid x:Name="LibRoot" Margin="20,12,24,14" RowSpacing="16" RequestedTheme="Dark">
+    <Grid x:Name="LibRoot" Margin="20,12,24,14" RowSpacing="14" RequestedTheme="Dark">
         <Grid.Resources>
             <LinearGradientBrush x:Key="LibAccentGradient" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#84F2FF" Offset="0"/>
-                <GradientStop Color="#66B6FF" Offset="0.52"/>
-                <GradientStop Color="#B392FF" Offset="1"/>
+                <GradientStop Color="#8CF4FF" Offset="0"/>
+                <GradientStop Color="#6AB8FF" Offset="0.52"/>
+                <GradientStop Color="#B694FF" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="LibCardSurface" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#DC203D68" Offset="0"/>
+                <GradientStop Color="#D2193156" Offset="0.55"/>
+                <GradientStop Color="#DC142746" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibGlassBorder" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#749EF2FF" Offset="0"/>
-                <GradientStop Color="#38B2AEFF" Offset="0.52"/>
-                <GradientStop Color="#4CF09BFF" Offset="1"/>
+                <GradientStop Color="#7E9EF2FF" Offset="0"/>
+                <GradientStop Color="#38B2AEFF" Offset="0.5"/>
+                <GradientStop Color="#4EF09BFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibPrismTopLine" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#007CF0FF" Offset="0"/>
-                <GradientStop Color="#BB7CF0FF" Offset="0.28"/>
-                <GradientStop Color="#BB9DA4FF" Offset="0.62"/>
-                <GradientStop Color="#BBF093FB" Offset="0.86"/>
+                <GradientStop Color="#CC7CF0FF" Offset="0.26"/>
+                <GradientStop Color="#CC9DA4FF" Offset="0.60"/>
+                <GradientStop Color="#CCF093FB" Offset="0.86"/>
                 <GradientStop Color="#00F093FB" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibGlassHeroBg" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#A61C3860" Offset="0"/>
-                <GradientStop Color="#8E192D54" Offset="0.52"/>
-                <GradientStop Color="#A0282C5E" Offset="1"/>
+                <GradientStop Color="#BD1C3964" Offset="0"/>
+                <GradientStop Color="#A8182E57" Offset="0.52"/>
+                <GradientStop Color="#BA262B60" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibTitleGradient" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#FFFFFF" Offset="0"/>
-                <GradientStop Color="#A6F0FF" Offset="0.55"/>
-                <GradientStop Color="#DFB8FF" Offset="1"/>
+                <GradientStop Color="#A8F2FF" Offset="0.54"/>
+                <GradientStop Color="#E2BAFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibSheenBrush" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#00FFFFFF" Offset="0"/>
-                <GradientStop Color="#28A6F2FF" Offset="0.45"/>
-                <GradientStop Color="#36FFFFFF" Offset="0.55"/>
-                <GradientStop Color="#22F093FB" Offset="0.68"/>
+                <GradientStop Color="#2AA6F2FF" Offset="0.45"/>
+                <GradientStop Color="#3AFFFFFF" Offset="0.55"/>
+                <GradientStop Color="#24F093FB" Offset="0.68"/>
                 <GradientStop Color="#00FFFFFF" Offset="1"/>
             </LinearGradientBrush>
+            <Style x:Key="CleanBookItemStyle" TargetType="GridViewItem">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Margin" Value="0,8,16,14"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="UseSystemFocusVisuals" Value="False"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GridViewItem">
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTransitions="{TemplateBinding ContentTransitions}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="LibPrimaryBtn" TargetType="Button">
                 <Setter Property="Background" Value="{StaticResource LibAccentGradient}"/>
                 <Setter Property="BorderThickness" Value="0"/>
@@ -53,10 +80,10 @@
                 <Setter Property="FontSize" Value="12.5"/>
             </Style>
             <Style x:Key="LibSoftBtn" TargetType="Button">
-                <Setter Property="Background" Value="#20FFFFFF"/>
-                <Setter Property="BorderBrush" Value="#449EEBFF"/>
+                <Setter Property="Background" Value="#22FFFFFF"/>
+                <Setter Property="BorderBrush" Value="#489EEBFF"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Foreground" Value="#F2FAFF"/>
+                <Setter Property="Foreground" Value="#F4FAFF"/>
                 <Setter Property="CornerRadius" Value="15"/>
                 <Setter Property="Padding" Value="14,6"/>
                 <Setter Property="FontSize" Value="12.5"/>
@@ -66,109 +93,119 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{StaticResource LibGlassHeroBg}" BorderBrush="{StaticResource LibGlassBorder}" BorderThickness="1" CornerRadius="20">
-            <Grid>
-                <Rectangle Height="2" VerticalAlignment="Top" Fill="{StaticResource LibPrismTopLine}" IsHitTestVisible="False"/>
-                <Border x:Name="LibHeroSheen" Width="260" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                        Background="{StaticResource LibSheenBrush}" IsHitTestVisible="False" Opacity="0"/>
-                <StackPanel Spacing="12" Padding="22,18">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock x:Name="TitleText" FontSize="29" FontWeight="Bold" Foreground="{StaticResource LibTitleGradient}"/>
-                            <TextBlock x:Name="DescriptionText" Foreground="#A3C2DE" FontSize="12" TextWrapping="Wrap"/>
+        <Grid Grid.Row="0">
+            <Border x:Name="LibHeroShadow" Margin="4,6,4,0" CornerRadius="20" Background="Transparent" IsHitTestVisible="False"/>
+            <Border x:Name="LibHeroBorder" Background="{StaticResource LibGlassHeroBg}" BorderBrush="{StaticResource LibGlassBorder}" BorderThickness="1" CornerRadius="20">
+                <Grid>
+                    <Rectangle Height="2" VerticalAlignment="Top" Fill="{StaticResource LibPrismTopLine}" IsHitTestVisible="False"/>
+                    <Border x:Name="LibHeroSheen" Width="260" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                            Background="{StaticResource LibSheenBrush}" IsHitTestVisible="False" Opacity="0"/>
+                    <StackPanel Spacing="12" Padding="22,18">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock x:Name="TitleText" FontSize="29" FontWeight="Bold" Foreground="{StaticResource LibTitleGradient}"/>
+                                <TextBlock x:Name="DescriptionText" Foreground="#A3C2DE" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE8CB;" FontSize="13" Foreground="#9EC4E4" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="LibSortCombo" AutomationProperties.AutomationId="LibSortCombo"
+                                          SelectedIndex="0" SelectionChanged="LibSortCombo_SelectionChanged"
+                                          Background="#A4112543" BorderBrush="#4C9CEBFF" BorderThickness="1"
+                                          Foreground="#F2FAFF" CornerRadius="13" FontSize="12" MinWidth="118" MinHeight="34">
+                                    <ComboBoxItem Content="默认排序" Tag="default"/>
+                                    <ComboBoxItem Content="标题 A-Z" Tag="title"/>
+                                    <ComboBoxItem Content="最新添加" Tag="date"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Style="{StaticResource LibPrimaryBtn}">
+                                <Button.Resources>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A6F6FF"/>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#74B8FF"/>
+                                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#07182E"/>
+                                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#07182E"/>
+                                </Button.Resources>
+                            </Button>
+                            <Button x:Name="AddFileBtn" Click="AddFile_Click" Style="{StaticResource LibSoftBtn}"/>
+                            <Button x:Name="NewFileBtn" Click="NewFile_Click" Style="{StaticResource LibSoftBtn}" Visibility="Collapsed"/>
+                            <ToggleButton x:Name="ManageToggle" Content="管理" IsChecked="False" Click="ManageToggle_Click"
+                                          Background="#22FFFFFF" BorderBrush="#489EEBFF" BorderThickness="1" Foreground="#F4FAFF"
+                                          CornerRadius="15" Padding="13,6" FontSize="12.5" ToolTipService.ToolTip="显示/隐藏卡片上的封面、删除按钮"/>
+                            <TextBlock x:Name="StatusText" Text="" Foreground="#B4D4EE" FontSize="12"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE8CB;" FontSize="13" Foreground="#9EC4E4" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="LibSortCombo" AutomationProperties.AutomationId="LibSortCombo"
-                                      SelectedIndex="0" SelectionChanged="LibSortCombo_SelectionChanged"
-                                      Background="#9A132847" BorderBrush="#489CEBFF" BorderThickness="1"
-                                      Foreground="#F2FAFF" CornerRadius="13" FontSize="12" MinWidth="118" MinHeight="34">
-                                <ComboBoxItem Content="默认排序" Tag="default"/>
-                                <ComboBoxItem Content="标题 A-Z" Tag="title"/>
-                                <ComboBoxItem Content="最新添加" Tag="date"/>
-                            </ComboBox>
-                        </StackPanel>
-                    </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Button x:Name="OpenFileBtn" Click="OpenFile_Click" Style="{StaticResource LibPrimaryBtn}">
-                            <Button.Resources>
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A6F6FF"/>
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#74B8FF"/>
-                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#07182E"/>
-                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#07182E"/>
-                            </Button.Resources>
-                        </Button>
-                        <Button x:Name="AddFileBtn" Click="AddFile_Click" Style="{StaticResource LibSoftBtn}"/>
-                        <Button x:Name="NewFileBtn" Click="NewFile_Click" Style="{StaticResource LibSoftBtn}" Visibility="Collapsed"/>
-                        <ToggleButton x:Name="ManageToggle" Content="管理" IsChecked="False" Click="ManageToggle_Click"
-                                      Background="#22FFFFFF" BorderBrush="#449EEBFF" BorderThickness="1" Foreground="#F4FAFF"
-                                      CornerRadius="15" Padding="13,6" FontSize="12.5" ToolTipService.ToolTip="显示/隐藏卡片上的封面、删除按钮"/>
-                        <TextBlock x:Name="StatusText" Text="" Foreground="#B4D4EE" FontSize="12"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,0,0"/>
                     </StackPanel>
-                </StackPanel>
-            </Grid>
-        </Border>
+                </Grid>
+            </Border>
+        </Grid>
         <GridView x:Name="LibraryGrid" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True"
+                  ItemContainerStyle="{StaticResource CleanBookItemStyle}"
                   ItemClick="LibraryGrid_ItemClick" RightTapped="LibraryGrid_RightTapped"
-                  ContainerContentChanging="LibraryGrid_ContainerContentChanging" Padding="0,2,0,18">
+                  ContainerContentChanging="LibraryGrid_ContainerContentChanging" Padding="0,2,0,22">
             <GridView.ItemTemplate>
                 <DataTemplate>
-                    <Border Background="#A6172D4E" BorderBrush="{StaticResource LibGlassBorder}" BorderThickness="1"
-                            CornerRadius="18" Padding="8" Margin="0,0,16,18">
-                        <StackPanel Width="204" Spacing="8">
-                            <!-- 实体精装书脊立体封面 -->
-                            <Border Width="204" Height="280" CornerRadius="12" Background="#142847"
-                                    BorderBrush="#489CEBFF" BorderThickness="1">
-                                <Grid>
+                    <Grid Width="222">
+                        <!-- Z2 真实 GPU 投影宿主 -->
+                        <Border x:Name="BookShadowHost" Margin="4,6,4,2" CornerRadius="18" Background="Transparent" IsHitTestVisible="False"/>
+                        <!-- Z2 玉璃精装书卡主体 -->
+                        <Border x:Name="BookCardRoot" Background="{StaticResource LibCardSurface}" BorderBrush="{StaticResource LibGlassBorder}" BorderThickness="1"
+                                CornerRadius="18" Padding="9">
+                            <StackPanel Width="204" Spacing="8">
+                                <!-- 精确圆角裁剪的精装书封面容器（放大 1.055x 零溢出） -->
+                                <Grid x:Name="BookCoverClipHost" Width="204" Height="280" Background="#132544">
                                     <FontIcon Glyph="&#xE8A5;" FontSize="40" Foreground="#5B86AE" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     <Image x:Name="BookCoverImg" Source="{Binding Cover}" Stretch="UniformToFill" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                                     <!-- 左侧精装书脊折痕高光与压暗 -->
-                                    <Border Width="10" HorizontalAlignment="Left" VerticalAlignment="Stretch" IsHitTestVisible="False">
+                                    <Border Width="11" HorizontalAlignment="Left" VerticalAlignment="Stretch" IsHitTestVisible="False">
                                         <Border.Background>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                                <GradientStop Color="#44FFFFFF" Offset="0"/>
-                                                <GradientStop Color="#44000000" Offset="0.38"/>
-                                                <GradientStop Color="#28FFFFFF" Offset="0.65"/>
+                                                <GradientStop Color="#4CFFFFFF" Offset="0"/>
+                                                <GradientStop Color="#48000000" Offset="0.38"/>
+                                                <GradientStop Color="#2CFFFFFF" Offset="0.66"/>
                                                 <GradientStop Color="#00000000" Offset="1"/>
                                             </LinearGradientBrush>
                                         </Border.Background>
                                     </Border>
+                                    <!-- 顶部 1px 玻璃受光折边 -->
+                                    <Rectangle Height="1" VerticalAlignment="Top" Fill="#44FFFFFF" IsHitTestVisible="False"/>
                                     <!-- 底部柔和蓝紫暗角遮罩 -->
-                                    <Border VerticalAlignment="Bottom" Height="56" IsHitTestVisible="False">
+                                    <Border VerticalAlignment="Bottom" Height="58" IsHitTestVisible="False">
                                         <Border.Background>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                                 <GradientStop Color="#00000000" Offset="0"/>
-                                                <GradientStop Color="#B00C1B33" Offset="1"/>
+                                                <GradientStop Color="#BC0A1830" Offset="1"/>
                                             </LinearGradientBrush>
                                         </Border.Background>
                                     </Border>
                                     <Button Content="封面" Tag="{Binding Id}" Click="CoverBtn_Click"
                                             Visibility="{Binding CoverButtonVisibility}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Margin="6" Padding="7,2" FontSize="10" MinHeight="24" Background="#D0102544"
-                                            Foreground="White" BorderBrush="#667CEEFF" BorderThickness="1" CornerRadius="10"/>
+                                            Margin="6" Padding="7,2" FontSize="10" MinHeight="24" Background="#D8102544"
+                                            Foreground="White" BorderBrush="#747CEEFF" BorderThickness="1" CornerRadius="10"/>
                                     <Button Content="删除" Tag="{Binding Id}" Click="DeleteBtn_Click"
                                             Visibility="{Binding CoverButtonVisibility}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Margin="0,6,60,0" Padding="7,2" FontSize="10" MinHeight="24" Background="#D0C0183A"
+                                            Margin="0,6,60,0" Padding="7,2" FontSize="10" MinHeight="24" Background="#D8C0183A"
                                             Foreground="White" BorderThickness="0" CornerRadius="10"/>
-                                    <Border Background="#C00C1E38" BorderBrush="#489CEBFF" BorderThickness="1" CornerRadius="8" Padding="7,2"
+                                    <Border Background="#CC0B1C36" BorderBrush="#4C9CEBFF" BorderThickness="1" CornerRadius="8" Padding="7,2"
                                             VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="7">
                                         <TextBlock Text="{Binding DateText}" Foreground="#F2FAFF" FontSize="10" FontWeight="SemiBold"/>
                                     </Border>
                                 </Grid>
-                            </Border>
-                            <Grid Height="38" VerticalAlignment="Top" Margin="2,0">
-                                <TextBlock Text="{Binding Title}" Foreground="#F7FCFF" FontSize="13" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"/>
-                            </Grid>
-                            <TextBlock Text="{Binding Author}" Foreground="#A6C6E3" FontSize="11" Margin="2,0,2,2"
-                                       TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                    </Border>
+                                <!-- 玻璃书架微光托线 -->
+                                <Rectangle Height="1" Fill="#2A9EE8FF" Margin="2,0"/>
+                                <Grid Height="38" VerticalAlignment="Top" Margin="2,0">
+                                    <TextBlock Text="{Binding Title}" Foreground="#F8FDFF" FontSize="13" FontWeight="SemiBold"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Author}" Foreground="#A8C8E6" FontSize="11" Margin="2,0,2,2"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </DataTemplate>
             </GridView.ItemTemplate>
         </GridView>
