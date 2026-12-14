@@ -54,7 +54,8 @@ namespace WinUIGui
             LibraryGrid.PointerExited += LibraryGrid_PointerExited;
             Loaded += (_, _) =>
             {
-                MotionHelper.StartShimmerSweep(LibHeroSheen, -300f, 1750f, 8);
+                MotionHelper.StartShimmerSweep(LibHeroBorder, LibHeroSheen, -300f, 1750f, 8, 20f);
+                MotionHelper.EnsureCardShadow(LibHeroShadow, false);
                 Refresh();
             };
         }
@@ -62,7 +63,32 @@ namespace WinUIGui
         private void LibraryGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
             if (!args.InRecycleQueue && args.Phase == 0)
+            {
+                if (args.ItemContainer is GridViewItem gvi)
+                    DispatcherQueue.TryEnqueue(() => InitBookVisuals(gvi));
                 MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+            }
+        }
+
+        private static void InitBookVisuals(GridViewItem item)
+        {
+            try
+            {
+                FrameworkElement? coverClipHost = null;
+                FrameworkElement? shadowHost = null;
+                foreach (var child in Descendants(item))
+                {
+                    if (child is FrameworkElement fe)
+                    {
+                        if (coverClipHost == null && fe.Name == "BookCoverClipHost") coverClipHost = fe;
+                        else if (shadowHost == null && fe.Name == "BookShadowHost") shadowHost = fe;
+                    }
+                    if (coverClipHost != null && shadowHost != null) break;
+                }
+                if (coverClipHost != null) MotionHelper.EnsureRoundedClip(coverClipHost, 12f);
+                if (shadowHost != null) MotionHelper.EnsureCardShadow(shadowHost, false);
+            }
+            catch { }
         }
 
         private void LibraryGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
@@ -83,16 +109,31 @@ namespace WinUIGui
 
         private void ApplyBookHover(GridViewItem item, bool hovered)
         {
-            Border? outerBorder = null;
+            Border? cardRoot = null;
+            FrameworkElement? coverClipHost = null;
             FrameworkElement? coverImg = null;
+            FrameworkElement? shadowHost = null;
             foreach (var child in Descendants(item))
             {
-                if (outerBorder == null && child is Border b && b.CornerRadius.TopLeft >= 14) outerBorder = b;
-                if (coverImg == null && child is Image img && img.Name == "BookCoverImg") coverImg = img;
-                if (outerBorder != null && coverImg != null) break;
+                if (child is Border b && b.Name == "BookCardRoot") cardRoot = b;
+                else if (child is FrameworkElement fe)
+                {
+                    if (coverClipHost == null && fe.Name == "BookCoverClipHost") coverClipHost = fe;
+                    else if (coverImg == null && fe.Name == "BookCoverImg") coverImg = fe;
+                    else if (shadowHost == null && fe.Name == "BookShadowHost") shadowHost = fe;
+                }
             }
             Brush? idleBorder = LibRoot.Resources.TryGetValue("LibGlassBorder", out var gb) && gb is Brush br ? br : null;
-            MotionHelper.SetCardHoverState(outerBorder ?? (FrameworkElement)item, coverImg, outerBorder, hovered, idleBorder);
+            MotionHelper.SetCardHoverState(
+                cardRoot ?? (FrameworkElement)item,
+                coverClipHost,
+                coverImg,
+                cardRoot,
+                shadowHost,
+                null,
+                hovered,
+                idleBorder,
+                coverClipRadius: 12f);
         }
 
         private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject

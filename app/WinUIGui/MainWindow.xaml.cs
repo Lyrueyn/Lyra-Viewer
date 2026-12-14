@@ -145,7 +145,12 @@ public sealed partial class MainWindow : Window
                 MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4);
                 MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 4);
                 MotionHelper.StartSlowSpin(AuroraStarRing, 34);
-                MotionHelper.StartShimmerSweep(HomeHeroSheen, -300f, 1750f, 7);
+                MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -300f, 1750f, 7, 20f);
+                MotionHelper.EnsureCardShadow(NavShadowHost, false);
+                MotionHelper.EnsureCardShadow(HomeHeroShadow, false);
+                MotionHelper.EnsureCardShadow(DlHeroShadow, false);
+                MotionHelper.EnsureCardShadow(CollHeroShadow, false);
+                MotionHelper.EnsureCardShadow(ExtHeroShadow, false);
                 MoveNavIndicatorTo(_activeTab, instant: true);
                 MoveExtFilterSlider(_extFilterMode, instant: true);
             };
@@ -548,16 +553,18 @@ public sealed partial class MainWindow : Window
 
     private void TopSearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x84, 0xF2, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x18, 0x33, 0x5A));
-        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8C, 0xF4, 0xFF));
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xDD, 0x86, 0xF2, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xD4, 0x18, 0x34, 0x5C));
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x90, 0xF6, 0xFF));
+        MotionHelper.AnimateScale(TopSearchBar, 1.018f, 0.72f, 44);
     }
 
     private void TopSearchBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x48, 0x9C, 0xEB, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x88, 0x14, 0x29, 0x47));
+        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x4C, 0x9C, 0xEB, 0xFF));
+        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x11, 0x24, 0x42));
         TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8C, 0xC4, 0xE8));
+        MotionHelper.AnimateScale(TopSearchBar, 1f, 0.72f, 46);
     }
 
     private void CookieDrawerToggle_Click(object sender, RoutedEventArgs e)
@@ -861,13 +868,42 @@ public sealed partial class MainWindow : Window
     private void CardGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Phase == 0)
+        {
+            if (args.ItemContainer is GridViewItem gvi)
+                DispatcherQueue.TryEnqueue(() => InitCardVisuals(gvi));
             MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+        }
     }
 
     private void CollItems_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Phase == 0)
+        {
+            if (args.ItemContainer is GridViewItem gvi)
+                DispatcherQueue.TryEnqueue(() => InitCardVisuals(gvi));
             MotionHelper.AnimateCardEntrance(args.ItemContainer, args.ItemIndex);
+        }
+    }
+
+    private static void InitCardVisuals(GridViewItem item)
+    {
+        try
+        {
+            FrameworkElement? coverClipHost = null;
+            FrameworkElement? shadowHost = null;
+            foreach (var child in Descendants(item))
+            {
+                if (child is FrameworkElement fe)
+                {
+                    if (coverClipHost == null && fe.Name == "CoverClipHost") coverClipHost = fe;
+                    else if (shadowHost == null && fe.Name == "CardShadowHost") shadowHost = fe;
+                }
+                if (coverClipHost != null && shadowHost != null) break;
+            }
+            if (coverClipHost != null) MotionHelper.EnsureRoundedClip(coverClipHost, 17f);
+            if (shadowHost != null) MotionHelper.EnsureCardShadow(shadowHost, false);
+        }
+        catch { }
     }
 
     private void CardGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
@@ -910,16 +946,33 @@ public sealed partial class MainWindow : Window
 
     private void ApplyCardGlassHover(GridViewItem item, bool hovered)
     {
-        Border? outerBorder = null;
+        Border? cardRoot = null;
+        FrameworkElement? coverClipHost = null;
         FrameworkElement? coverImg = null;
+        FrameworkElement? shadowHost = null;
+        FrameworkElement? playBadge = null;
         foreach (var child in Descendants(item))
         {
-            if (outerBorder == null && child is Border b && b.CornerRadius.TopLeft >= 14) outerBorder = b;
-            if (coverImg == null && child is Image img && img.Name == "CoverImg") coverImg = img;
-            if (outerBorder != null && coverImg != null) break;
+            if (child is Border b && b.Name == "CardRoot") cardRoot = b;
+            else if (child is FrameworkElement fe)
+            {
+                if (coverClipHost == null && fe.Name == "CoverClipHost") coverClipHost = fe;
+                else if (coverImg == null && fe.Name == "CoverImg") coverImg = fe;
+                else if (shadowHost == null && fe.Name == "CardShadowHost") shadowHost = fe;
+                else if (playBadge == null && fe.Name == "PlayBadge") playBadge = fe;
+            }
         }
         Brush? idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br ? br : null;
-        MotionHelper.SetCardHoverState(outerBorder ?? (FrameworkElement)item, coverImg, outerBorder, hovered, idleBorder);
+        MotionHelper.SetCardHoverState(
+            cardRoot ?? (FrameworkElement)item,
+            coverClipHost,
+            coverImg,
+            cardRoot,
+            shadowHost,
+            playBadge,
+            hovered,
+            idleBorder,
+            coverClipRadius: 17f);
     }
 
     private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
@@ -939,8 +992,8 @@ public sealed partial class MainWindow : Window
         {
             if (child is Button button)
             {
-                button.Opacity = show ? 1 : 0;
                 button.IsHitTestVisible = show;
+                MotionHelper.AnimateFadePop(button, show);
             }
         }
     }
@@ -1421,20 +1474,24 @@ public sealed partial class MainWindow : Window
 
     private Border MakeExtCard()
     {
-        Brush idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br
+        var res = ((FrameworkElement)Content).Resources;
+        Brush idleBorder = res.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br
             ? br
             : new SolidColorBrush(Windows.UI.Color.FromArgb(0x52, 0x9E, 0xF2, 0xFF));
+        Brush cardBg = res.TryGetValue("CardSurfaceBrush", out var cb) && cb is Brush cbr
+            ? cbr
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 25, 49, 86));
         var card = new Border
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xA6, 23, 45, 78)),
+            Background = cardBg,
             CornerRadius = new CornerRadius(18),
             Padding = new Thickness(18, 15, 18, 15),
             BorderBrush = idleBorder,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 0, 3),
         };
-        card.PointerEntered += (_, _) => MotionHelper.SetCardHoverState(card, null, card, true, idleBorder);
-        card.PointerExited += (_, _) => MotionHelper.SetCardHoverState(card, null, card, false, idleBorder);
+        card.PointerEntered += (_, _) => MotionHelper.SetSimpleCardHover(card, null, true, idleBorder);
+        card.PointerExited += (_, _) => MotionHelper.SetSimpleCardHover(card, null, false, idleBorder);
         return card;
     }
 
