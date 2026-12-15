@@ -45,12 +45,15 @@ internal static class MotionHelper
 
     private sealed class ShadowState
     {
-        public DropShadow? Shadow;
-        public SpriteVisual? Visual;
+        public DropShadow? ContactShadow;
+        public SpriteVisual? ContactVisual;
+        public DropShadow? AmbientShadow;
+        public SpriteVisual? AmbientVisual;
+        public ContainerVisual? Container;
         public bool Hooked;
     }
 
-    /// <summary>悬停高能全息虹彩折射描边（极光青 → 冰晶紫 → 樱花玫 → 晨曦金）。</summary>
+    /// <summary>悬停物理定向柔光玻璃棱边（左上主光高亮 → 中段通透衰减 → 右下紫金漫反射，告别生硬霓虹线框）。</summary>
     private static LinearGradientBrush CreateHoverPrismBrush()
     {
         var b = new LinearGradientBrush
@@ -58,10 +61,11 @@ internal static class MotionHelper
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(1, 1),
         };
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0x62, 0xF8, 0xFF), Offset = 0.0 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xB8, 0x98, 0xFF), Offset = 0.36 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0x86, 0xD8), Offset = 0.72 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0xDC, 0x8C), Offset = 1.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xEC, 0xD8, 0xFC, 0xFF), Offset = 0.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xB4, 0x7A, 0xE6, 0xFF), Offset = 0.24 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x52, 0xB8, 0x9C, 0xFF), Offset = 0.56 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xA4, 0xFF, 0x9E, 0xDC), Offset = 0.86 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xBE, 0xFF, 0xE8, 0xB0), Offset = 1.0 });
         return b;
     }
 
@@ -72,9 +76,10 @@ internal static class MotionHelper
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(1, 1),
         };
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x88, 0x86, 0xEC, 0xFF), Offset = 0.0 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x4E, 0xC2, 0xA6, 0xFF), Offset = 0.50 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x6E, 0xFF, 0x9A, 0xDC), Offset = 1.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x78, 0xDC, 0xF4, 0xFF), Offset = 0.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x28, 0x94, 0xC6, 0xFF), Offset = 0.34 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x16, 0x96, 0x84, 0xD8), Offset = 0.68 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x40, 0xFF, 0xA4, 0xDE), Offset = 1.0 });
         return b;
     }
 
@@ -117,7 +122,7 @@ internal static class MotionHelper
     }
 
     /// <summary>
-    /// 彩色宝石环境光 GPU DropShadow：静置带深蓝紫柔影，悬停瞬间绽放极光青紫彩色辉光！
+    /// 双层摄影级立体 GPU 阴影（底层近距暗接触影 + 广域柔和环境色漫反射光晕），打造真实悬浮物理厚度。
     /// </summary>
     public static void EnsureCardShadow(FrameworkElement? shadowHost, bool hovered = false)
     {
@@ -125,22 +130,37 @@ internal static class MotionHelper
         try
         {
             var state = ShadowTable.GetOrCreateValue(shadowHost);
-            if (state.Shadow == null)
+            if (state.Container == null)
             {
                 var hostVisual = ElementCompositionPreview.GetElementVisual(shadowHost);
                 var comp = hostVisual.Compositor;
-                var shadow = comp.CreateDropShadow();
-                shadow.Color = Color.FromArgb(0xC2, 0x06, 0x0D, 0x28);
-                shadow.BlurRadius = 24f;
-                shadow.Offset = new Vector3(0f, 8f, 0f);
-                shadow.Opacity = 0.72f;
 
-                var sprite = comp.CreateSpriteVisual();
-                sprite.Shadow = shadow;
-                ElementCompositionPreview.SetElementChildVisual(shadowHost, sprite);
+                var ambient = comp.CreateDropShadow();
+                ambient.Color = Color.FromArgb(0xA4, 0x0A, 0x16, 0x42);
+                ambient.BlurRadius = 34f;
+                ambient.Offset = new Vector3(0f, 14f, 0f);
+                ambient.Opacity = 0.74f;
+                var ambVis = comp.CreateSpriteVisual();
+                ambVis.Shadow = ambient;
 
-                state.Shadow = shadow;
-                state.Visual = sprite;
+                var contact = comp.CreateDropShadow();
+                contact.Color = Color.FromArgb(0xE8, 0x02, 0x05, 0x12);
+                contact.BlurRadius = 14f;
+                contact.Offset = new Vector3(0f, 6f, 0f);
+                contact.Opacity = 0.86f;
+                var conVis = comp.CreateSpriteVisual();
+                conVis.Shadow = contact;
+
+                var container = comp.CreateContainerVisual();
+                container.Children.InsertAtBottom(ambVis);
+                container.Children.InsertAtTop(conVis);
+                ElementCompositionPreview.SetElementChildVisual(shadowHost, container);
+
+                state.AmbientShadow = ambient;
+                state.AmbientVisual = ambVis;
+                state.ContactShadow = contact;
+                state.ContactVisual = conVis;
+                state.Container = container;
                 UpdateShadowSize(shadowHost, state);
                 if (!state.Hooked)
                 {
@@ -159,47 +179,196 @@ internal static class MotionHelper
 
     private static void UpdateShadowSize(FrameworkElement host, ShadowState state)
     {
-        if (state.Visual == null) return;
         float w = (float)host.ActualWidth;
         float h = (float)host.ActualHeight;
-        if (w > 0 && h > 0) state.Visual.Size = new Vector2(w, h);
+        if (w <= 0 || h <= 0) return;
+        var sz = new Vector2(w, h);
+        if (state.Container != null) state.Container.Size = sz;
+        if (state.AmbientVisual != null) state.AmbientVisual.Size = sz;
+        if (state.ContactVisual != null) state.ContactVisual.Size = sz;
     }
 
     private static void AnimateShadowState(ShadowState state, bool hovered)
     {
-        if (state.Shadow == null) return;
-        var shadow = state.Shadow;
-        var targetColor = hovered
-            ? Color.FromArgb(0xDF, 0x38, 0x7A, 0xFF)
-            : Color.FromArgb(0xC2, 0x06, 0x0D, 0x28);
+        if (state.AmbientShadow == null || state.ContactShadow == null) return;
+        var amb = state.AmbientShadow;
+        var con = state.ContactShadow;
+        var ambColor = hovered
+            ? Color.FromArgb(0xD8, 0x3A, 0x7E, 0xFF)
+            : Color.FromArgb(0xA4, 0x0A, 0x16, 0x42);
+
         if (!AnimationsEnabled)
         {
-            shadow.BlurRadius = hovered ? 44f : 24f;
-            shadow.Offset = hovered ? new Vector3(0f, 16f, 0f) : new Vector3(0f, 8f, 0f);
-            shadow.Opacity = hovered ? 0.96f : 0.72f;
-            shadow.Color = targetColor;
+            amb.BlurRadius = hovered ? 54f : 34f;
+            amb.Offset = hovered ? new Vector3(0f, 24f, 0f) : new Vector3(0f, 14f, 0f);
+            amb.Opacity = hovered ? 0.95f : 0.74f;
+            amb.Color = ambColor;
+            con.BlurRadius = hovered ? 22f : 14f;
+            con.Offset = hovered ? new Vector3(0f, 12f, 0f) : new Vector3(0f, 6f, 0f);
+            con.Opacity = hovered ? 0.92f : 0.86f;
             return;
         }
-        var comp = shadow.Compositor;
+        var comp = amb.Compositor;
         var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
-        var dur = TimeSpan.FromMilliseconds(240);
+        var dur = TimeSpan.FromMilliseconds(260);
 
-        var blur = comp.CreateScalarKeyFrameAnimation();
-        blur.InsertKeyFrame(1f, hovered ? 44f : 24f, ease);
-        blur.Duration = dur;
+        var ambBlur = comp.CreateScalarKeyFrameAnimation();
+        ambBlur.InsertKeyFrame(1f, hovered ? 54f : 34f, ease);
+        ambBlur.Duration = dur;
 
-        var offset = comp.CreateVector3KeyFrameAnimation();
-        offset.InsertKeyFrame(1f, hovered ? new Vector3(0f, 16f, 0f) : new Vector3(0f, 8f, 0f), ease);
-        offset.Duration = dur;
+        var ambOff = comp.CreateVector3KeyFrameAnimation();
+        ambOff.InsertKeyFrame(1f, hovered ? new Vector3(0f, 24f, 0f) : new Vector3(0f, 14f, 0f), ease);
+        ambOff.Duration = dur;
 
-        var op = comp.CreateScalarKeyFrameAnimation();
-        op.InsertKeyFrame(1f, hovered ? 0.96f : 0.72f, ease);
-        op.Duration = dur;
+        var ambOp = comp.CreateScalarKeyFrameAnimation();
+        ambOp.InsertKeyFrame(1f, hovered ? 0.95f : 0.74f, ease);
+        ambOp.Duration = dur;
 
-        shadow.Color = targetColor;
-        shadow.StartAnimation("BlurRadius", blur);
-        shadow.StartAnimation("Offset", offset);
-        shadow.StartAnimation("Opacity", op);
+        var conBlur = comp.CreateScalarKeyFrameAnimation();
+        conBlur.InsertKeyFrame(1f, hovered ? 22f : 14f, ease);
+        conBlur.Duration = dur;
+
+        var conOff = comp.CreateVector3KeyFrameAnimation();
+        conOff.InsertKeyFrame(1f, hovered ? new Vector3(0f, 12f, 0f) : new Vector3(0f, 6f, 0f), ease);
+        conOff.Duration = dur;
+
+        amb.Color = ambColor;
+        amb.StartAnimation("BlurRadius", ambBlur);
+        amb.StartAnimation("Offset", ambOff);
+        amb.StartAnimation("Opacity", ambOp);
+        con.StartAnimation("BlurRadius", conBlur);
+        con.StartAnimation("Offset", conOff);
+    }
+
+    /// <summary>
+    /// 真 GPU 3D 透视倾斜 + 跟随光标的高光镜面反射光斑（DirectComposition Matrix4x4 透视投影，120Hz 丝滑立体触感）。
+    /// </summary>
+    public static void UpdateCard3DTilt(FrameworkElement? card, FrameworkElement? glareLayer, Windows.Foundation.Point localPos, float maxTiltDeg = 6.5f)
+    {
+        if (card == null || !AnimationsEnabled) return;
+        try
+        {
+            float w = (float)card.ActualWidth;
+            float h = (float)card.ActualHeight;
+            if (w < 10f || h < 10f) return;
+
+            float nx = Math.Clamp(((float)localPos.X / w) * 2f - 1f, -1f, 1f);
+            float ny = Math.Clamp(((float)localPos.Y / h) * 2f - 1f, -1f, 1f);
+            float radY = nx * maxTiltDeg * (MathF.PI / 180f);
+            float radX = -ny * maxTiltDeg * (MathF.PI / 180f);
+
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            var perspective = Matrix4x4.Identity;
+            perspective.M34 = -1f / 980f;
+
+            var m = Matrix4x4.CreateTranslation(-cx, -cy, 0f)
+                  * Matrix4x4.CreateScale(1.022f, 1.022f, 1f)
+                  * Matrix4x4.CreateRotationX(radX)
+                  * Matrix4x4.CreateRotationY(radY)
+                  * perspective
+                  * Matrix4x4.CreateTranslation(cx, cy, 0f);
+
+            var visual = ElementCompositionPreview.GetElementVisual(card);
+            visual.StopAnimation("TransformMatrix");
+            visual.TransformMatrix = m;
+
+            if (glareLayer != null)
+            {
+                glareLayer.Opacity = 1;
+                ElementCompositionPreview.SetIsTranslationEnabled(glareLayer, true);
+                var gVis = ElementCompositionPreview.GetElementVisual(glareLayer);
+                float gw = (float)(glareLayer.ActualWidth > 0 ? glareLayer.ActualWidth : glareLayer.Width);
+                float gh = (float)(glareLayer.ActualHeight > 0 ? glareLayer.ActualHeight : glareLayer.Height);
+                gVis.Properties.InsertVector3("Translation", new Vector3((float)localPos.X - gw * 0.5f, (float)localPos.Y - gh * 0.5f, 0f));
+                gVis.StopAnimation("Opacity");
+                gVis.Opacity = 0.72f;
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>移出卡片时优雅回弹 3D 透视矩阵与高光光斑。</summary>
+    public static void ResetCard3DTilt(FrameworkElement? card, FrameworkElement? glareLayer)
+    {
+        if (card == null) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(card);
+            visual.StopAnimation("TransformMatrix");
+            visual.TransformMatrix = Matrix4x4.Identity;
+
+            if (glareLayer != null)
+            {
+                var gVis = ElementCompositionPreview.GetElementVisual(glareLayer);
+                if (!AnimationsEnabled)
+                {
+                    gVis.Opacity = 0f;
+                }
+                else
+                {
+                    var comp = gVis.Compositor;
+                    var fade = comp.CreateScalarKeyFrameAnimation();
+                    fade.InsertKeyFrame(1f, 0f, comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f)));
+                    fade.Duration = TimeSpan.FromMilliseconds(220);
+                    gVis.StartAnimation("Opacity", fade);
+                }
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>给任意立面卡片/海报挂上交互式 3D 倾斜 + 光标镜面追光 + 双层浮影。</summary>
+    public static void AttachInteractive3DTilt(FrameworkElement? host, FrameworkElement? tiltTarget, FrameworkElement? glareLayer, FrameworkElement? shadowHost, float maxTiltDeg = 6.0f)
+    {
+        if (host == null || tiltTarget == null) return;
+        if (shadowHost != null) EnsureCardShadow(shadowHost, false);
+        host.PointerEntered += (_, _) =>
+        {
+            if (shadowHost != null) EnsureCardShadow(shadowHost, true);
+        };
+        host.PointerMoved += (_, e) =>
+        {
+            var pt = e.GetCurrentPoint(tiltTarget).Position;
+            UpdateCard3DTilt(tiltTarget, glareLayer, pt, maxTiltDeg);
+        };
+        host.PointerExited += (_, _) =>
+        {
+            ResetCard3DTilt(tiltTarget, glareLayer);
+            if (shadowHost != null) EnsureCardShadow(shadowHost, false);
+        };
+    }
+
+    /// <summary>全局体积环境追光：柔和地跟随鼠标在玻璃画布深处投射大气柔光。</summary>
+    public static void UpdateVolumetricSpotlight(FrameworkElement? spotlight, Windows.Foundation.Point pos, bool active)
+    {
+        if (spotlight == null) return;
+        try
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(spotlight, true);
+            var visual = ElementCompositionPreview.GetElementVisual(spotlight);
+            float w = (float)(spotlight.ActualWidth > 0 ? spotlight.ActualWidth : spotlight.Width);
+            float h = (float)(spotlight.ActualHeight > 0 ? spotlight.ActualHeight : spotlight.Height);
+            if (active && AnimationsEnabled)
+            {
+                var comp = visual.Compositor;
+                var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1f), new Vector2(0.36f, 1f));
+                var move = comp.CreateVector3KeyFrameAnimation();
+                move.InsertKeyFrame(1f, new Vector3((float)pos.X - w * 0.5f, (float)pos.Y - h * 0.5f, 0f), ease);
+                move.Duration = TimeSpan.FromMilliseconds(180);
+                visual.StartAnimation("Translation", move);
+
+                var op = comp.CreateScalarKeyFrameAnimation();
+                op.InsertKeyFrame(1f, 0.85f, ease);
+                op.Duration = TimeSpan.FromMilliseconds(220);
+                visual.StartAnimation("Opacity", op);
+            }
+            else
+            {
+                visual.Opacity = 0f;
+            }
+        }
+        catch { }
     }
 
     /// <summary>单次卡片悬停全息流光横扫（掠过整张封面，严丝合缝裁剪在圆角内）。</summary>

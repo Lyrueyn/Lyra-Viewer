@@ -106,8 +106,11 @@ public sealed partial class MainWindow : Window
     private string _activeTab = "home";
     private string _searchQuery = "";
     private string _homeSortMode = "default";
+    private string _homeFilterMode = "all";
     private string _extFilterMode = "all";
     private string _visualMode = "celestial";
+    private VideoItem? _featuredVideo;
+    private int _featuredIdx;
     private bool _isMinimized;
     private bool _ambientRunning;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toastTimer;
@@ -151,11 +154,19 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonSpring(CheckUpdateBtn);
         MotionHelper.AttachButtonSpring(OpenVideoBtn);
         MotionHelper.AttachButtonSpring(AddVideoBtn);
+        MotionHelper.AttachButtonSpring(FeaturedPlayBtn);
+        MotionHelper.AttachButtonSpring(FeaturedShuffleBtn);
         MotionHelper.AttachButtonSpring(CookieDrawerToggleBtn);
         MotionHelper.AttachButtonSpring(HomeNav);
         MotionHelper.AttachButtonSpring(DlNav);
         MotionHelper.AttachButtonSpring(CollNav);
         MotionHelper.AttachButtonSpring(ExtNav);
+        RootShell.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, pe) =>
+        {
+            if (_visualMode == "celestial" && !_isMinimized)
+                MotionHelper.UpdateVolumetricSpotlight(CursorSpotlight, pe.GetCurrentPoint(RootShell).Position, true);
+        }), true);
+        RootShell.PointerExited += (_, _) => MotionHelper.UpdateVolumetricSpotlight(CursorSpotlight, default, false);
         _visualMode = Backend.LoadVisualMode();
         try
         {
@@ -176,11 +187,15 @@ public sealed partial class MainWindow : Window
             {
                 ApplyVisualMode(_visualMode, save: false, showToast: false);
                 MotionHelper.EnsureRoundedClip(CollBanner, 22f);
+                MotionHelper.EnsureRoundedClip(FeaturedPosterClip, 19f);
+                MotionHelper.EnsureRoundedClip(HomeHeroBorder, 26f);
+                MotionHelper.AttachInteractive3DTilt(FeaturedPosterHost, FeaturedPosterCard, FeaturedPosterGlare, FeaturedPosterShadow, 7.0f);
                 MotionHelper.EnsureCardShadow(NavShadowHost, false);
                 MotionHelper.EnsureCardShadow(HomeHeroShadow, false);
                 MotionHelper.EnsureCardShadow(DlHeroShadow, false);
                 MotionHelper.EnsureCardShadow(CollHeroShadow, false);
                 MotionHelper.EnsureCardShadow(ExtHeroShadow, false);
+                UpdateHomeFilterButtons();
                 MoveNavIndicatorTo(_activeTab, instant: true);
                 MoveExtFilterSlider(_extFilterMode, instant: true);
             };
@@ -279,6 +294,14 @@ public sealed partial class MainWindow : Window
                     string path = GetStr(v, "local_path");
                     if (string.IsNullOrEmpty(path)) continue;   // 只显示已下载的
                     string bvid = GetStr(v, "bvid");
+                    string quality = GetStr(v, "quality");
+                    string src = GetStr(v, "source");
+                    if (string.IsNullOrEmpty(src)) src = string.IsNullOrEmpty(bvid) ? "local" : "bilibili";
+                    if (bvid.StartsWith("yt_", StringComparison.OrdinalIgnoreCase)) src = "youtube";
+                    int verCnt = 1;
+                    if (v.TryGetProperty("versions", out var vers) && vers.ValueKind == JsonValueKind.Array)
+                        verCnt = Math.Max(1, vers.GetArrayLength());
+                    string subPath = GetStr(v, "subtitle_path");
                     // ★ 封面：后端在下载时抓好的本地图片（含旧路径本地兜底 + 544px 限宽解码缓存）
                     ImageSource? cover = LoadCoverBitmap(GetStr(v, "cover_path"), bvid);
                     var vi = new VideoItem
@@ -293,6 +316,11 @@ public sealed partial class MainWindow : Window
                         Bvid = bvid,
                         Page = GetInt(v, "page"),
                         OrderKey = GetStr(v, "order_key"),   // ★ 拖拽排序用的键
+                        Quality = quality,
+                        Source = src,
+                        Desc = GetStr(v, "desc"),
+                        VersionCount = verCnt,
+                        HasSubtitle = !string.IsNullOrEmpty(subPath) && File.Exists(subPath),
                         Cover = cover,
                         ThumbText = title,
                         ThumbBrush = ThumbColors[i++ % ThumbColors.Length],
@@ -349,6 +377,8 @@ public sealed partial class MainWindow : Window
         }
         // ★ 拖拽排序：填进 ObservableCollection（CardGrid 已在构造里绑定它），不直接重设 ItemsSource
         _allCards = items;
+        UpdateHomeTelemetryAndFeatured();
+        LoadPlaylistsAsync();
         ApplyHomeFilterAndSort();
         // ★ 自动化自测：模拟"把第一张卡片拖到最后"（走和拖拽完全相同的 CollectionChanged → 保存链路）
         try
@@ -497,8 +527,17 @@ public sealed partial class MainWindow : Window
     {
         if (CardGrid == null || HomeCountText == null) return;
         bool filtered = !string.IsNullOrWhiteSpace(_searchQuery);
+        bool catFiltered = _homeFilterMode != "all";
         bool customSort = _homeSortMode != "default";
         IEnumerable<VideoItem> seq = _allCards;
+        seq = _homeFilterMode switch
+        {
+            "resume" => seq.Where(v => v.HasResume),
+            "hd" => seq.Where(v => v.IsHighQuality),
+            "bilibili" => seq.Where(v => v.Source == "bilibili"),
+            "local" => seq.Where(v => v.Source == "local"),
+            _ => seq,
+        };
         if (filtered)
         {
             seq = seq.Where(v =>
@@ -514,7 +553,7 @@ public sealed partial class MainWindow : Window
         };
         var list = seq.ToList();
         _cardsLoading = true;
-        CardGrid.CanReorderItems = !filtered && !customSort;
+        CardGrid.CanReorderItems = !filtered && !catFiltered && !customSort;
         _cards.Clear();
         foreach (var it in list) _cards.Add(it);
         _cardsLoading = false;
@@ -523,26 +562,161 @@ public sealed partial class MainWindow : Window
             bool onHome = _activeTab == "home";
             if (_allCards.Count == 0)
             {
-                HomeCountText.Text = "";
+                HomeCountText.Text = "共 0 部";
                 HomeEmptyState.Visibility = onHome ? Visibility.Visible : Visibility.Collapsed;
                 HomeNoMatchState.Visibility = Visibility.Collapsed;
             }
             else if (list.Count == 0)
             {
-                HomeCountText.Text = $"匹配 0 / {_allCards.Count} 个视频";
+                HomeCountText.Text = $"显示 0 / {_allCards.Count} 部";
                 HomeEmptyState.Visibility = Visibility.Collapsed;
-                HomeNoMatchHint.Text = $"未找到包含「{_searchQuery}」的视频，请尝试更换关键词。";
+                HomeNoMatchHint.Text = catFiltered
+                    ? "当前分类下暂无匹配影像，切换「全部影像」即可查看全部馆藏。"
+                    : $"未找到包含「{_searchQuery}」的视频，请尝试更换关键词。";
                 HomeNoMatchState.Visibility = onHome ? Visibility.Visible : Visibility.Collapsed;
             }
             else
             {
-                HomeCountText.Text = filtered ? $"匹配 {list.Count} / {_allCards.Count} 个视频" : $"共 {_allCards.Count} 个视频";
+                HomeCountText.Text = (filtered || catFiltered) ? $"显示 {list.Count} / {_allCards.Count} 部" : $"共 {_allCards.Count} 部影像";
                 HomeEmptyState.Visibility = Visibility.Collapsed;
                 HomeNoMatchState.Visibility = Visibility.Collapsed;
             }
         }
         catch { }
     }
+
+    private void HomeFilterBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string mode) return;
+        _homeFilterMode = mode;
+        UpdateHomeFilterButtons();
+        ApplyHomeFilterAndSort();
+    }
+
+    private void UpdateHomeFilterButtons()
+    {
+        try
+        {
+            var btns = new[] { FilterAllBtn, FilterResumeBtn, FilterHdBtn, FilterBiliBtn, FilterLocalBtn };
+            var activeBg = ((FrameworkElement)Content).Resources["LyraAccentGradient"] as Brush;
+            var activeFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x0A, 0x10, 0x26));
+            var idleBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+            var idleFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xD2, 0xE6, 0xFF));
+            var activeBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+            var idleBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x38, 0x9C, 0xE8, 0xFF));
+            foreach (var b in btns)
+            {
+                if (b == null) continue;
+                bool on = string.Equals(b.Tag as string, _homeFilterMode, StringComparison.OrdinalIgnoreCase);
+                b.Background = on ? activeBg : idleBg;
+                b.Foreground = on ? activeFg : idleFg;
+                b.BorderBrush = on ? activeBorder : idleBorder;
+                b.FontWeight = on ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+            }
+        }
+        catch { }
+    }
+
+    private void UpdateHomeTelemetryAndFeatured(bool forceRandomPick = false)
+    {
+        try
+        {
+            int total = _allCards.Count;
+            long totalMs = _allCards.Sum(x => (long)Math.Max(0, x.DurationMs));
+            int hdCount = _allCards.Count(x => x.IsHighQuality);
+            int resumeCount = _allCards.Count(x => x.HasResume);
+            int runningDl = _dlTasks.Count(t => t.RawStatus == "running" || t.RawStatus == "pending");
+            int doneDl = _dlTasks.Count(t => t.RawStatus == "done");
+
+            StatVideosValue.Text = $"{total} 部";
+            long totalMin = totalMs / 60000;
+            StatTotalDurSub.Text = totalMin >= 60 ? $"总时长 {totalMin / 60}小时{totalMin % 60}分" : $"总时长 {Math.Max(1, totalMin)} 分钟";
+            StatHdValue.Text = $"{hdCount} 部";
+            StatCollValue.Text = $"{_allPlaylists.Count} 个";
+            StatDlValue.Text = runningDl > 0 ? $"{runningDl} 个下载中" : (doneDl > 0 ? $"已采 {doneDl} 项" : "空闲就绪");
+            StatDlSub.Text = runningDl > 0 ? "点击查看实时进度" : "支持 4K / Hi-Res";
+            if (FilterResumeBtn != null) FilterResumeBtn.Content = resumeCount > 0 ? $"⏱ 继续观看 ({resumeCount})" : "⏱ 继续观看";
+
+            if (total == 0)
+            {
+                _featuredVideo = null;
+                FeaturedTitleText.Text = "璃鸢镜 · 私人超清影院";
+                FeaturedSubText.Text = "拖入本地视频或前往下载中心采集 4K / HDR / Hi-Res 典藏影像";
+                FeaturedPosterImg.Source = null;
+                FeaturedBackdropImg.Source = null;
+                FeaturedPosterBadge.Visibility = Visibility.Collapsed;
+                FeaturedPosterDurText.Text = "—";
+                FeaturedPlayBtnText.Text = "添加视频";
+                return;
+            }
+
+            VideoItem pick;
+            if (forceRandomPick)
+            {
+                var pool = _allCards.Where(x => x.Cover != null).ToList();
+                if (pool.Count == 0) pool = _allCards;
+                _featuredIdx = (_featuredIdx + 1) % pool.Count;
+                pick = pool[_featuredIdx];
+            }
+            else if (_featuredVideo != null && _allCards.Any(x => x.FilePath == _featuredVideo.FilePath))
+            {
+                pick = _allCards.First(x => x.FilePath == _featuredVideo.FilePath);
+            }
+            else
+            {
+                pick = _allCards.FirstOrDefault(x => x.HasResume && x.Cover != null)
+                    ?? _allCards.FirstOrDefault(x => x.IsHighQuality && x.Cover != null)
+                    ?? _allCards.FirstOrDefault(x => x.Cover != null)
+                    ?? _allCards[0];
+            }
+            _featuredVideo = pick;
+
+            FeaturedEyebrowText.Text = pick.HasResume ? "✦ CONTINUE WATCHING · 续播影厅" : "✦ FEATURED CINEMA · 正在映献";
+            FeaturedSourceText.Text = $"{pick.SourceLabel} · {pick.Author}";
+            FeaturedTitleText.Text = pick.Title;
+            string subLine = !string.IsNullOrWhiteSpace(pick.Desc)
+                ? pick.Desc.Replace("\r", " ").Replace("\n", " ").Trim()
+                : $"UP 主：{pick.Author}  ·  规格：{(string.IsNullOrEmpty(pick.QualityBadge) ? "高清典藏" : pick.QualityBadge)}  ·  点击即刻沉浸放映";
+            FeaturedSubText.Text = subLine;
+            FeaturedPosterImg.Source = pick.Cover;
+            FeaturedBackdropImg.Source = pick.Cover;
+            FeaturedPosterDurText.Text = string.IsNullOrEmpty(pick.Duration) ? "HD" : pick.Duration;
+            if (!string.IsNullOrEmpty(pick.QualityBadge))
+            {
+                FeaturedPosterBadgeText.Text = pick.QualityBadge;
+                FeaturedPosterBadge.Visibility = Visibility.Visible;
+            }
+            else FeaturedPosterBadge.Visibility = Visibility.Collapsed;
+            FeaturedPlayBtnText.Text = pick.HasResume ? $"继续观看 {FormatDur((int)pick.ResumePosMs)}" : "立即放映";
+        }
+        catch { }
+    }
+
+    private void FeaturedPlayBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_featuredVideo != null && !string.IsNullOrEmpty(_featuredVideo.FilePath))
+            ShowVideo(_featuredVideo.FilePath);
+        else
+            AddVideoBtn_Click(sender, e);
+    }
+
+    private void FeaturedShuffleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_allCards.Count <= 1) { ShowStatus("馆藏影片仅 1 部，导入更多影片即可随机推荐"); return; }
+        UpdateHomeTelemetryAndFeatured(forceRandomPick: true);
+        MotionHelper.AnimateBannerReveal(FeaturedBackdropImg, 0.22f);
+        MotionHelper.TriggerHoverSheen(HomeHeroSheen);
+    }
+
+    private void StatHdTile_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        _homeFilterMode = _homeFilterMode == "hd" ? "all" : "hd";
+        UpdateHomeFilterButtons();
+        ApplyHomeFilterAndSort();
+    }
+
+    private void StatCollTile_Tapped(object sender, TappedRoutedEventArgs e) => Nav_Click(CollNav, new RoutedEventArgs());
+    private void StatDlTile_Tapped(object sender, TappedRoutedEventArgs e) => Nav_Click(DlNav, new RoutedEventArgs());
 
     private void HomeSortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -818,6 +992,7 @@ public sealed partial class MainWindow : Window
             _allPlaylists = vms;
             PlaylistList.ItemsSource = vms;
             CollCountText.Text = $"共 {vms.Count} 个合集";
+            try { StatCollValue.Text = $"{vms.Count} 个"; } catch { }
             if (vms.Count == 0) CollTitle.Text = "合集内容";
         }
         catch (Exception ex) { CollTitle.Text = "加载合集失败：" + ex.Message; }
@@ -1021,10 +1196,16 @@ public sealed partial class MainWindow : Window
     private void CardGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         var item = FindAncestor<GridViewItem>(e.OriginalSource as DependencyObject);
-        if (ReferenceEquals(item, _hoveredVideoItem)) return;
-        if (_hoveredVideoItem != null) SetVideoCardHover(_hoveredVideoItem, false);
-        _hoveredVideoItem = item;
-        if (item != null) SetVideoCardHover(item, true);
+        if (!ReferenceEquals(item, _hoveredVideoItem))
+        {
+            if (_hoveredVideoItem != null) SetVideoCardHover(_hoveredVideoItem, false);
+            _hoveredVideoItem = item;
+            if (item != null) SetVideoCardHover(item, true);
+        }
+        if (item != null && _visualMode != "eco")
+        {
+            UpdateCardHover3DTilt(item, e);
+        }
     }
 
     private void CardGrid_PointerExited(object sender, PointerRoutedEventArgs e)
@@ -1032,6 +1213,20 @@ public sealed partial class MainWindow : Window
         if (_hoveredVideoItem == null) return;
         SetVideoCardHover(_hoveredVideoItem, false);
         _hoveredVideoItem = null;
+    }
+
+    private void UpdateCardHover3DTilt(GridViewItem item, PointerRoutedEventArgs e)
+    {
+        Border? cardRoot = null;
+        FrameworkElement? glare = null;
+        foreach (var child in Descendants(item))
+        {
+            if (child is Border b && b.Name == "CardRoot") cardRoot = b;
+            else if (child is FrameworkElement fe && fe.Name == "CardGlareLight") glare = fe;
+            if (cardRoot != null && glare != null) break;
+        }
+        if (cardRoot != null)
+            MotionHelper.UpdateCard3DTilt(cardRoot, glare, e.GetCurrentPoint(cardRoot).Position, 6.2f);
     }
 
     private void CollItems_PointerMoved(object sender, PointerRoutedEventArgs e)
@@ -1064,6 +1259,7 @@ public sealed partial class MainWindow : Window
         FrameworkElement? shadowHost = null;
         FrameworkElement? playBadge = null;
         FrameworkElement? hoverSheen = null;
+        FrameworkElement? glare = null;
         foreach (var child in Descendants(item))
         {
             if (child is Border b && b.Name == "CardRoot") cardRoot = b;
@@ -1074,8 +1270,10 @@ public sealed partial class MainWindow : Window
                 else if (shadowHost == null && fe.Name == "CardShadowHost") shadowHost = fe;
                 else if (playBadge == null && fe.Name == "PlayBadge") playBadge = fe;
                 else if (hoverSheen == null && fe.Name == "CardHoverSheen") hoverSheen = fe;
+                else if (glare == null && fe.Name == "CardGlareLight") glare = fe;
             }
         }
+        if (!hovered) MotionHelper.ResetCard3DTilt(cardRoot, glare);
         Brush? idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br ? br : null;
         MotionHelper.SetCardHoverState(
             cardRoot ?? (FrameworkElement)item,
@@ -1211,6 +1409,7 @@ public sealed partial class MainWindow : Window
             var map = Backend.LoadAllResumeProgress();
             foreach (var vi in _allCards) ApplyResumeFromMap(vi, map);
             foreach (var vi in _cards) ApplyResumeFromMap(vi, map);
+            UpdateHomeTelemetryAndFeatured();
         }
         catch { }
     }

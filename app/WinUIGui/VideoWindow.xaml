@@ -34,16 +34,24 @@
             <SolidColorBrush x:Key="BiliHover" Color="#34FFFFFF"/>
             <LinearGradientBrush x:Key="VideoPrismLine" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#0066F8FF" Offset="0"/>
-                <GradientStop Color="#EE66F8FF" Offset="0.22"/>
-                <GradientStop Color="#EEBC96FF" Offset="0.50"/>
-                <GradientStop Color="#EEFF86D8" Offset="0.78"/>
-                <GradientStop Color="#EEFFE090" Offset="0.92"/>
-                <GradientStop Color="#00FFE090" Offset="1"/>
+                <GradientStop Color="#C466F8FF" Offset="0.22"/>
+                <GradientStop Color="#C8C49AFF" Offset="0.50"/>
+                <GradientStop Color="#C4FF8ED8" Offset="0.78"/>
+                <GradientStop Color="#B8FFE49A" Offset="0.92"/>
+                <GradientStop Color="#00FFE49A" Offset="1"/>
             </LinearGradientBrush>
+            <!-- 物理定向柔光玻璃棱边（与主窗 v4.0 Lumina 3D Atelier 统一） -->
             <LinearGradientBrush x:Key="VideoGlassBorder" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#B084F4FF" Offset="0"/>
-                <GradientStop Color="#66C2A2FF" Offset="0.48"/>
-                <GradientStop Color="#96FF8ED8" Offset="1"/>
+                <GradientStop Color="#84DCF6FF" Offset="0"/>
+                <GradientStop Color="#2C94C8FF" Offset="0.34"/>
+                <GradientStop Color="#168678CC" Offset="0.68"/>
+                <GradientStop Color="#4CF49EDE" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VideoInnerBevel" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#2CFFFFFF" Offset="0"/>
+                <GradientStop Color="#08FFFFFF" Offset="0.28"/>
+                <GradientStop Color="#00000000" Offset="0.72"/>
+                <GradientStop Color="#18C6A2FF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VideoAccentGrad" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#7AF8FF" Offset="0"/>
@@ -183,14 +191,15 @@
                       PointerEntered="Bar_PointerEntered" PointerExited="Bar_PointerExited">
                     <Border CornerRadius="20" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
                         <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#DC14265A" Offset="0"/>
-                                <GradientStop Color="#D41C2560" Offset="0.52"/>
-                                <GradientStop Color="#DC321B5E" Offset="1"/>
+                            <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
+                                <GradientStop Color="#EA122252" Offset="0"/>
+                                <GradientStop Color="#E6192258" Offset="0.52"/>
+                                <GradientStop Color="#EA2B1752" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
                         <Grid>
-                            <Rectangle Height="1.8" VerticalAlignment="Top" Margin="18,0" Fill="{StaticResource VideoPrismLine}" IsHitTestVisible="False"/>
+                            <Border Margin="1" CornerRadius="19" BorderBrush="{StaticResource VideoInnerBevel}" BorderThickness="1" IsHitTestVisible="False"/>
+                            <Rectangle Height="1.6" VerticalAlignment="Top" Margin="20,0" Fill="{StaticResource VideoPrismLine}" IsHitTestVisible="False"/>
                             <Grid VerticalAlignment="Center" Margin="12,0" ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>

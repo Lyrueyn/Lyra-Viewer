@@ -32,39 +32,65 @@
             <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="TextSub" Color="#C2DAFA"/>
 
-            <!-- Z1 液态星海玻璃 / Z2 宝石虹彩卡片 / 全息折光描边 -->
-            <AcrylicBrush x:Key="GlassSurfaceBrush" TintColor="#1C316A" TintOpacity="0.54" FallbackColor="#CC1A2D62"/>
-            <AcrylicBrush x:Key="GlassNavBrush" TintColor="#182C62" TintOpacity="0.60" FallbackColor="#D416285B"/>
-            <LinearGradientBrush x:Key="CardSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#DE223B78" Offset="0"/>
-                <GradientStop Color="#D4232E6B" Offset="0.52"/>
-                <GradientStop Color="#DE332064" Offset="1"/>
+            <!-- Z1 液态星海玻璃 / Z2 摄影级立体玻璃材质 / 物理定向柔光棱边（告别生硬线框） -->
+            <AcrylicBrush x:Key="GlassSurfaceBrush" TintColor="#14234E" TintOpacity="0.62" FallbackColor="#D814234C"/>
+            <AcrylicBrush x:Key="GlassNavBrush" TintColor="#122048" TintOpacity="0.68" FallbackColor="#DE122048"/>
+            <LinearGradientBrush x:Key="CardSurfaceBrush" StartPoint="0.15,0" EndPoint="0.85,1">
+                <GradientStop Color="#EA1C3166" Offset="0"/>
+                <GradientStop Color="#E6172252" Offset="0.48"/>
+                <GradientStop Color="#EE221746" Offset="1"/>
             </LinearGradientBrush>
+            <!-- 物理定向受光棱边：左上主光源清透高光 → 中段柔化隐入 → 右下暖紫漫反射 -->
             <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#B084F4FF" Offset="0"/>
-                <GradientStop Color="#66C2A2FF" Offset="0.45"/>
-                <GradientStop Color="#96FF8ED8" Offset="0.80"/>
-                <GradientStop Color="#88FFE094" Offset="1"/>
+                <GradientStop Color="#7ADCF6FF" Offset="0"/>
+                <GradientStop Color="#2894C8FF" Offset="0.34"/>
+                <GradientStop Color="#148678CC" Offset="0.68"/>
+                <GradientStop Color="#44F49EDE" Offset="1"/>
+            </LinearGradientBrush>
+            <!-- 玻璃内倒角微光边（1px 内切厚度感） -->
+            <LinearGradientBrush x:Key="InnerBevelBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#2CFFFFFF" Offset="0"/>
+                <GradientStop Color="#08FFFFFF" Offset="0.28"/>
+                <GradientStop Color="#00000000" Offset="0.72"/>
+                <GradientStop Color="#18C6A2FF" Offset="1"/>
+            </LinearGradientBrush>
+            <!-- 凹陷玻璃槽材质（用于统计卡槽、筛选条、搜索槽，与凸起卡片形成真实高低 Z 落差） -->
+            <LinearGradientBrush x:Key="RecessedWellBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#A809122C" Offset="0"/>
+                <GradientStop Color="#92101C42" Offset="0.55"/>
+                <GradientStop Color="#A4172452" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="RecessedWellBorder" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#52040818" Offset="0"/>
+                <GradientStop Color="#226898D8" Offset="0.65"/>
+                <GradientStop Color="#489EEBFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="PrismTopLineBrush" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Color="#005CF6FF" Offset="0"/>
-                <GradientStop Color="#EE66F8FF" Offset="0.20"/>
-                <GradientStop Color="#EEBC96FF" Offset="0.48"/>
-                <GradientStop Color="#EEFF86D8" Offset="0.76"/>
-                <GradientStop Color="#EEFFE090" Offset="0.92"/>
-                <GradientStop Color="#00FFE090" Offset="1"/>
+                <GradientStop Color="#C466F8FF" Offset="0.22"/>
+                <GradientStop Color="#C8C49AFF" Offset="0.50"/>
+                <GradientStop Color="#C4FF8ED8" Offset="0.78"/>
+                <GradientStop Color="#B8FFE49A" Offset="0.92"/>
+                <GradientStop Color="#00FFE49A" Offset="1"/>
             </LinearGradientBrush>
-            <LinearGradientBrush x:Key="GlassHeroBg" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#D2203A7A" Offset="0"/>
-                <GradientStop Color="#C4252E6E" Offset="0.48"/>
-                <GradientStop Color="#D23D206C" Offset="1"/>
+            <LinearGradientBrush x:Key="GlassHeroBg" StartPoint="0.1,0" EndPoint="0.9,1">
+                <GradientStop Color="#E416295E" Offset="0"/>
+                <GradientStop Color="#DE192154" Offset="0.50"/>
+                <GradientStop Color="#E82A1852" Offset="1"/>
             </LinearGradientBrush>
-            <!-- 顶部弧形液态玻璃高光反射膜 -->
-            <LinearGradientBrush x:Key="LiquidGlassGloss" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#3AFFFFFF" Offset="0"/>
-                <GradientStop Color="#14A8F0FF" Offset="0.42"/>
+            <!-- 柔和曲面柔光罩（径向自然衰减，彻底替代生硬矩形反光条） -->
+            <RadialGradientBrush x:Key="LiquidGlassGloss" Center="0.22,-0.12" GradientOrigin="0.22,-0.12" RadiusX="0.88" RadiusY="1.20">
+                <GradientStop Color="#28FFFFFF" Offset="0"/>
+                <GradientStop Color="#109EEBFF" Offset="0.45"/>
                 <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
+            </RadialGradientBrush>
+            <!-- 光标跟随镜面高光斑（3D 倾斜时沿玻璃曲面流动） -->
+            <RadialGradientBrush x:Key="CardGlareBrush" Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+                <GradientStop Color="#44FFFFFF" Offset="0"/>
+                <GradientStop Color="#1E8CF2FF" Offset="0.38"/>
+                <GradientStop Color="#0AEE96FF" Offset="0.68"/>
+                <GradientStop Color="#00FFFFFF" Offset="1"/>
+            </RadialGradientBrush>
             <!-- 华丽主操作按钮：极光青 → 冰晶紫 → 樱花玫粉渐变 -->
             <LinearGradientBrush x:Key="LyraAccentGradient" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#7AF8FF" Offset="0"/>
@@ -79,13 +105,12 @@
                 <GradientStop Color="#F6AEFF" Offset="0.74"/>
                 <GradientStop Color="#FFE6A8" Offset="1"/>
             </LinearGradientBrush>
-            <!-- 全息流光扫光刷 -->
-            <LinearGradientBrush x:Key="SheenBrush" StartPoint="0,0" EndPoint="1,0">
+            <!-- 全息柔光扫光刷（轻盈丝绸质感，告别生硬竖条） -->
+            <LinearGradientBrush x:Key="SheenBrush" StartPoint="0,0" EndPoint="1,0.35">
                 <GradientStop Color="#00FFFFFF" Offset="0"/>
-                <GradientStop Color="#3866F8FF" Offset="0.35"/>
-                <GradientStop Color="#56FFFFFF" Offset="0.50"/>
-                <GradientStop Color="#38FF88DC" Offset="0.66"/>
-                <GradientStop Color="#28FFE094" Offset="0.80"/>
+                <GradientStop Color="#1666F8FF" Offset="0.34"/>
+                <GradientStop Color="#26FFFFFF" Offset="0.50"/>
+                <GradientStop Color="#16FF88DC" Offset="0.68"/>
                 <GradientStop Color="#00FFFFFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="CardSheenBrush" StartPoint="0,0" EndPoint="1,0.35">
@@ -343,6 +368,17 @@
                 </Grid>
             </Grid>
 
+            <!-- 全局体积环境追光球（实时跟随光标在玻璃界面深处投射柔和立体光照） -->
+            <Ellipse x:Name="CursorSpotlight" Width="760" Height="760" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+                <Ellipse.Fill>
+                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+                        <GradientStop Color="#3274F4FF" Offset="0"/>
+                        <GradientStop Color="#1CB888FF" Offset="0.42"/>
+                        <GradientStop Color="#08FF88DC" Offset="0.72"/>
+                        <GradientStop Color="#00000000" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
             <!-- 闪烁星芒粒子群 -->
             <Polygon x:Name="TwinkleStar1" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="180,120,0,0"
                      Points="10,0 12.5,7.5 20,10 12.5,12.5 10,20 7.5,12.5 0,10 7.5,7.5" Fill="#CC98F8FF"/>
@@ -412,7 +448,7 @@
                 <StackPanel VerticalAlignment="Center" Spacing="1">
                     <TextBlock Text="璃鸢镜" Foreground="{StaticResource TitleGradient}" FontSize="18"
                                FontWeight="Bold" VerticalAlignment="Center"/>
-                    <TextBlock Text="LYRA · CELESTIAL PRISM" Foreground="#C8DCFF" FontSize="7.5" FontWeight="SemiBold"
+                    <TextBlock Text="LYRA · LUMINA 3D ATELIER" Foreground="#C8DCFF" FontSize="7.5" FontWeight="SemiBold"
                                CharacterSpacing="160" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Border CornerRadius="11" Padding="9,2.5" VerticalAlignment="Center" Margin="2,0,0,0" BorderThickness="1">
@@ -433,10 +469,10 @@
                 </Border>
             </StackPanel>
 
-            <!-- Z3 通透液态水晶搜索胶囊 -->
+            <!-- Z3 凹陷物理玻璃搜索槽（内置深景层次，与凸起按钮形成触觉对比） -->
             <Border x:Name="TopSearchBar" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                     Margin="12,0,12,0" MinWidth="120" MaxWidth="470" Height="40"
-                    Background="#99122454" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.2" CornerRadius="20" Padding="15,0,8,0">
+                    Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.2" CornerRadius="20" Padding="15,0,8,0">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -524,52 +560,69 @@
                 <Border x:Name="NavShadowHost" Margin="4,6,4,2" CornerRadius="26" Background="Transparent" IsHitTestVisible="False"/>
                 <Border CornerRadius="26" Background="{StaticResource GlassNavBrush}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.2">
                     <Grid>
-                        <!-- 顶部液态玻璃反光高光 -->
-                        <Border Height="72" VerticalAlignment="Top" CornerRadius="25,25,0,0" Background="{StaticResource LiquidGlassGloss}" IsHitTestVisible="False"/>
-                        <ScrollViewer x:Name="NavScrollViewer" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-                            <Grid x:Name="NavContainer" Padding="0,14,0,14">
-                                <Border x:Name="NavActiveIndicator" Width="4.5" Height="32" CornerRadius="2.5"
-                                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,0,0,0"
-                                        IsHitTestVisible="False">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#66FAFF" Offset="0"/>
-                                            <GradientStop Color="#C294FF" Offset="0.50"/>
-                                            <GradientStop Color="#FF86D8" Offset="0.82"/>
-                                            <GradientStop Color="#FFE292" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
-                                <StackPanel Spacing="7" HorizontalAlignment="Center">
-                                    <Button x:Name="HomeNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavHomeBtn" Click="Nav_Click" Tag="home">
-                                        <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE80F;" FontSize="19" Foreground="{StaticResource Pink}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="首页" Foreground="{StaticResource Pink}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="DlNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavDownloadBtn" Click="Nav_Click" Tag="download">
-                                        <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE896;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="下载" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="CollNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavCollectionsBtn" Click="Nav_Click" Tag="collections">
-                                        <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE8B7;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="合集" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="ExtNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavExtensionsBtn" Click="Nav_Click" Tag="extensions">
-                                        <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
-                                            <FontIcon Glyph="&#xE8F1;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="扩展" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Border Height="1.5" Width="36" Margin="0,5" HorizontalAlignment="Center" Background="{StaticResource PrismTopLineBrush}"/>
-                                    <StackPanel x:Name="ExtensionNavs" Spacing="7"/>
+                        <!-- 内倒角玻璃厚度高光 + 顶部曲面柔光 -->
+                        <Border Margin="1" CornerRadius="25" BorderBrush="{StaticResource InnerBevelBrush}" BorderThickness="1" IsHitTestVisible="False"/>
+                        <Border Height="110" VerticalAlignment="Top" CornerRadius="25,25,0,0" Background="{StaticResource LiquidGlassGloss}" IsHitTestVisible="False"/>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <ScrollViewer Grid.Row="0" x:Name="NavScrollViewer" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+                                <Grid x:Name="NavContainer" Padding="0,14,0,10">
+                                    <Border x:Name="NavActiveIndicator" Width="4.5" Height="32" CornerRadius="2.5"
+                                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,0,0,0"
+                                            IsHitTestVisible="False">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#66FAFF" Offset="0"/>
+                                                <GradientStop Color="#C294FF" Offset="0.50"/>
+                                                <GradientStop Color="#FF86D8" Offset="0.82"/>
+                                                <GradientStop Color="#FFE292" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <StackPanel Spacing="7" HorizontalAlignment="Center">
+                                        <Button x:Name="HomeNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavHomeBtn" Click="Nav_Click" Tag="home">
+                                            <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="&#xE80F;" FontSize="19" Foreground="{StaticResource Pink}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="首页" Foreground="{StaticResource Pink}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="DlNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavDownloadBtn" Click="Nav_Click" Tag="download">
+                                            <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="&#xE896;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="下载" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="CollNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavCollectionsBtn" Click="Nav_Click" Tag="collections">
+                                            <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="&#xE8B7;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="合集" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ExtNav" Style="{StaticResource NavItem}" AutomationProperties.AutomationId="NavExtensionsBtn" Click="Nav_Click" Tag="extensions">
+                                            <StackPanel Orientation="Vertical" Spacing="3" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="&#xE8F1;" FontSize="19" Foreground="{StaticResource TextSub}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="扩展" Foreground="{StaticResource TextSub}" FontSize="11" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Border Height="1.5" Width="36" Margin="0,5" HorizontalAlignment="Center" Background="{StaticResource PrismTopLineBrush}"/>
+                                        <StackPanel x:Name="ExtensionNavs" Spacing="7"/>
+                                    </StackPanel>
+                                </Grid>
+                            </ScrollViewer>
+                            <!-- 底部引擎状态徽章（让侧栏上下视觉重心均衡饱满） -->
+                            <Border Grid.Row="1" Margin="8,4,8,12" Padding="4,8" CornerRadius="16"
+                                    Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1"
+                                    ToolTipService.ToolTip="璃鸢镜原生引擎：Vulkan / D3D11 + 10bit HDR + WASAPI 位完美">
+                                <StackPanel Spacing="3" HorizontalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="#6CFFB8" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="HDR" Foreground="#A8F8FF" FontSize="9" FontWeight="ExtraBold" HorizontalAlignment="Center" CharacterSpacing="100"/>
+                                    <TextBlock Text="ENGINE" Foreground="#7FA2D0" FontSize="7.5" FontWeight="SemiBold" HorizontalAlignment="Center" CharacterSpacing="80"/>
                                 </StackPanel>
-                            </Grid>
-                        </ScrollViewer>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
@@ -660,79 +713,257 @@
                           Margin="18,10,22,12" Padding="0,2,0,28"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Visible">
                     <GridView.Header>
-                        <Grid Margin="2,4,2,14">
-                            <Border x:Name="HomeHeroShadow" Margin="6,8,6,0" CornerRadius="24" Background="Transparent" IsHitTestVisible="False"/>
-                            <Border x:Name="HomeHeroBorder" Background="{StaticResource GlassHeroBg}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.2" CornerRadius="24">
-                                <Grid>
-                                    <!-- 顶部弧面玻璃反光 + 全息彩光棱线 -->
-                                    <Border Height="76" VerticalAlignment="Top" CornerRadius="23,23,0,0" Background="{StaticResource LiquidGlassGloss}" IsHitTestVisible="False"/>
-                                    <Rectangle Height="2" VerticalAlignment="Top" Fill="{StaticResource PrismTopLineBrush}" IsHitTestVisible="False"/>
-                                    <!-- 连续全息流光横扫 -->
-                                    <Border x:Name="HomeHeroSheen" Width="340" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                            Background="{StaticResource SheenBrush}" IsHitTestVisible="False" Opacity="0"/>
-                                    <!-- 右侧彩光光晕 + 折纸水晶鸢矢量光雕 -->
-                                    <Ellipse Width="420" Height="210" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                             Margin="0,-40,120,-40" IsHitTestVisible="False">
-                                        <Ellipse.Fill>
-                                            <RadialGradientBrush>
-                                                <GradientStop Color="#4C6CF8FF" Offset="0"/>
-                                                <GradientStop Color="#36FF86DC" Offset="0.52"/>
-                                                <GradientStop Color="#00000000" Offset="1"/>
-                                            </RadialGradientBrush>
-                                        </Ellipse.Fill>
-                                    </Ellipse>
-                                    <Canvas Width="240" Height="120" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,260,0" IsHitTestVisible="False" Opacity="0.52">
-                                        <Polygon Points="120,8 205,58 120,112 35,58" Stroke="#88A4F8FF" StrokeThickness="1.2">
-                                            <Polygon.Fill>
+                        <StackPanel Spacing="14" Margin="2,4,2,16">
+                            <!-- v4.0 3D 沉浸式首映影厅舞台（双层实景海报背景 + 悬浮 3D 立体海报卡 + 右侧 2×2 雕琢数据晶块） -->
+                            <Grid Height="206">
+                                <Border x:Name="HomeHeroShadow" Margin="8,10,8,0" CornerRadius="26" Background="Transparent" IsHitTestVisible="False"/>
+                                <Border x:Name="HomeHeroBorder" Height="206" Background="{StaticResource GlassHeroBg}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.2" CornerRadius="26">
+                                    <Grid>
+                                        <!-- 背景层：当前精选视频剧照微光透出 + 柔和影院暗角（严格限高 206px 不撑开布局） -->
+                                        <Image x:Name="FeaturedBackdropImg" Height="206" Stretch="UniformToFill" Opacity="0.22" IsHitTestVisible="False"/>
+                                        <Border IsHitTestVisible="False">
+                                            <Border.Background>
                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                    <GradientStop Color="#4474F8FF" Offset="0"/>
-                                                    <GradientStop Color="#32FF8CE0" Offset="0.6"/>
-                                                    <GradientStop Color="#38FFE292" Offset="1"/>
+                                                    <GradientStop Color="#D8101E4A" Offset="0"/>
+                                                    <GradientStop Color="#BA172154" Offset="0.46"/>
+                                                    <GradientStop Color="#E2211446" Offset="1"/>
                                                 </LinearGradientBrush>
-                                            </Polygon.Fill>
-                                        </Polygon>
-                                        <Polygon Points="120,8 164,58 120,112 76,58" Fill="#28FFFFFF" Stroke="#74FFFFFF" StrokeThickness="0.9"/>
-                                        <Line X1="35" Y1="58" X2="205" Y2="58" Stroke="#55FFFFFF" StrokeThickness="0.8"/>
-                                        <Line X1="120" Y1="8" X2="120" Y2="112" Stroke="#66FFE49A" StrokeThickness="0.9"/>
-                                    </Canvas>
-                                    <Grid ColumnSpacing="14" Padding="28,22">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Spacing="5">
-                                            <Border HorizontalAlignment="Left" CornerRadius="10" Padding="9,2.5" Background="#2C7AF8FF" BorderBrush="#668CF8FF" BorderThickness="1">
-                                                <TextBlock Text="✦ CELESTIAL GALLERY · HDR CINEMA" Foreground="#D4FCFF" FontSize="9.5" FontWeight="Bold" CharacterSpacing="150"/>
-                                            </Border>
-                                            <TextBlock Text="视频库" FontSize="32" FontWeight="Bold" Foreground="{StaticResource TitleGradient}"/>
-                                            <TextBlock Text="本地珍藏影像 · 点击即刻沉浸播放，悬停绽放极光辉光与全息流光" Foreground="{StaticResource TextSub}" FontSize="12.5"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                            <Border x:Name="HomeCountPill" VerticalAlignment="Center"
-                                                    BorderBrush="#729AF4FF" BorderThickness="1" CornerRadius="15" Padding="14,6">
-                                                <Border.Background>
-                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#3C6CF8FF" Offset="0"/>
-                                                        <GradientStop Color="#36D292FF" Offset="1"/>
-                                                    </LinearGradientBrush>
-                                                </Border.Background>
-                                                <TextBlock x:Name="HomeCountText" Foreground="#FFFFFF" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
-                                            </Border>
-                                            <FontIcon Glyph="&#xE8CB;" FontSize="14" Foreground="#9CEEFF" VerticalAlignment="Center"/>
-                                            <ComboBox x:Name="HomeSortCombo" AutomationProperties.AutomationId="HomeSortCombo"
-                                                      SelectedIndex="0" SelectionChanged="HomeSortCombo_SelectionChanged"
-                                                      Background="#B4132456" BorderBrush="#68A4F2FF" BorderThickness="1.2"
-                                                      Foreground="#FFFFFF" CornerRadius="14" FontSize="12" MinWidth="132" MinHeight="36">
-                                                <ComboBoxItem Content="默认排序" Tag="default"/>
-                                                <ComboBoxItem Content="标题 A-Z" Tag="title"/>
-                                                <ComboBoxItem Content="时长从长到短" Tag="duration"/>
-                                                <ComboBoxItem Content="按 UP 主" Tag="author"/>
-                                            </ComboBox>
-                                        </StackPanel>
+                                            </Border.Background>
+                                        </Border>
+                                        <!-- 内倒角物理玻璃厚度层 + 左上柔光顶射 -->
+                                        <Border Margin="1" CornerRadius="25" BorderBrush="{StaticResource InnerBevelBrush}" BorderThickness="1" IsHitTestVisible="False"/>
+                                        <Border Background="{StaticResource LiquidGlassGloss}" CornerRadius="25" IsHitTestVisible="False"/>
+                                        <Rectangle Height="1.8" VerticalAlignment="Top" Margin="24,0" Fill="{StaticResource PrismTopLineBrush}" IsHitTestVisible="False"/>
+                                        <!-- 连续柔和全息扫光 -->
+                                        <Border x:Name="HomeHeroSheen" Width="360" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                                Background="{StaticResource SheenBrush}" IsHitTestVisible="False" Opacity="0"/>
+
+                                        <!-- 舞台双栏主体：左侧精选首映 + 右侧 2×2 雕琢数据晶块 -->
+                                        <Grid ColumnSpacing="24" Padding="26,22">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="410"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- 左侧：悬浮 3D 立体海报 + 影片信息 + 立即放映 -->
+                                            <Grid Grid.Column="0" ColumnSpacing="22" VerticalAlignment="Center">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- Z3 二级浮空 3D 交互海报（支持鼠标真 3D 透视倾斜与镜面追光） -->
+                                                <Grid x:Name="FeaturedPosterHost" Grid.Column="0" Width="264" Height="152" VerticalAlignment="Center"
+                                                      Tapped="FeaturedPlayBtn_Click">
+                                                    <Border x:Name="FeaturedPosterShadow" Margin="6,8,6,0" CornerRadius="20" Background="Transparent" IsHitTestVisible="False"/>
+                                                    <Border x:Name="FeaturedPosterCard" CornerRadius="20" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.3"
+                                                            Background="#E0142454">
+                                                        <Grid x:Name="FeaturedPosterClip">
+                                                            <Image x:Name="FeaturedPosterImg" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <!-- 底部暗角 -->
+                                                            <Border VerticalAlignment="Bottom" Height="56" IsHitTestVisible="False">
+                                                                <Border.Background>
+                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                        <GradientStop Color="#00000000" Offset="0"/>
+                                                                        <GradientStop Color="#CC0B1330" Offset="1"/>
+                                                                    </LinearGradientBrush>
+                                                                </Border.Background>
+                                                            </Border>
+                                                            <!-- 光标追光镜面高光层 -->
+                                                            <Ellipse x:Name="FeaturedPosterGlare" Width="210" Height="210" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                                     Fill="{StaticResource CardGlareBrush}" Opacity="0" IsHitTestVisible="False"/>
+                                                            <!-- 悬浮双环水晶播放徽章 -->
+                                                            <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                    BorderBrush="#AAFFFFFF" BorderThickness="1.3" Background="#9A162C66" IsHitTestVisible="False">
+                                                                <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="#FFFFFF" Margin="3,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <!-- 海报画质/时长角标 -->
+                                                            <Border x:Name="FeaturedPosterBadge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,9,0,0"
+                                                                    CornerRadius="8" Padding="8,2.5" Background="#CC281B0A" BorderBrush="#88FFE08A" BorderThickness="1" Visibility="Collapsed">
+                                                                <TextBlock x:Name="FeaturedPosterBadgeText" Text="4K UHD" Foreground="#FFE696" FontSize="9.5" FontWeight="ExtraBold"/>
+                                                            </Border>
+                                                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,9,8"
+                                                                    CornerRadius="8" Padding="7,2" Background="#CC0C183C" BorderBrush="#649CF2FF" BorderThickness="1">
+                                                                <TextBlock x:Name="FeaturedPosterDurText" Text="00:00" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"/>
+                                                            </Border>
+                                                            <Border Margin="0.5" CornerRadius="19" BorderBrush="{StaticResource InnerBevelBrush}" BorderThickness="1" IsHitTestVisible="False"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </Grid>
+
+                                                <!-- 首映元信息与 3D 立体操作按钮 -->
+                                                <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Border CornerRadius="10" Padding="10,3" Background="#307AF8FF" BorderBrush="#668CF8FF" BorderThickness="1">
+                                                            <TextBlock x:Name="FeaturedEyebrowText" Text="✦ FEATURED CINEMA · 正在映献" Foreground="#D4FCFF" FontSize="9.5" FontWeight="Bold" CharacterSpacing="140"/>
+                                                        </Border>
+                                                        <Border x:Name="FeaturedSourcePill" CornerRadius="10" Padding="9,3" Background="#24FFFFFF" BorderBrush="#44A8D8FF" BorderThickness="1">
+                                                            <TextBlock x:Name="FeaturedSourceText" Text="B站典藏" Foreground="#D8ECFF" FontSize="9.5" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="FeaturedTitleText" Text="璃鸢镜 · 私人超清影院" FontSize="23" FontWeight="Bold"
+                                                               Foreground="{StaticResource TitleGradient}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock x:Name="FeaturedSubText" Text="点击立即沉浸播放 · 支持 4K HDR / 杜比视界 / WASAPI 位完美音频与 GPU 弹幕"
+                                                               Foreground="#C2D8F8" FontSize="12" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+                                                        <Button x:Name="FeaturedPlayBtn" Click="FeaturedPlayBtn_Click" Style="{StaticResource TopPrimary}" Height="38" Padding="20,0" CornerRadius="16"
+                                                                AutomationProperties.AutomationId="FeaturedPlayBtn">
+                                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                                <FontIcon Glyph="&#xE768;" FontSize="12" Foreground="#0A1026"/>
+                                                                <TextBlock x:Name="FeaturedPlayBtnText" Text="立即放映" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button x:Name="FeaturedShuffleBtn" Click="FeaturedShuffleBtn_Click" Style="{StaticResource TopPill}" Height="38" Padding="16,0" CornerRadius="16"
+                                                                AutomationProperties.AutomationId="FeaturedShuffleBtn"
+                                                                ToolTipService.ToolTip="切换另一部馆藏推荐影片">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <FontIcon Glyph="&#xE8B1;" FontSize="12" Foreground="#88F6FF"/>
+                                                                <TextBlock Text="换一部推荐" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- 右侧：2×2 凹槽镶嵌 3D 玻璃仪表晶块（真实馆藏实时统计 + 快捷直达） -->
+                                            <Grid Grid.Column="1" RowSpacing="10" ColumnSpacing="10" VerticalAlignment="Center">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <!-- 晶块 1：馆藏总片数 + 总时长 -->
+                                                <Border x:Name="StatVideosTile" Grid.Row="0" Grid.Column="0" CornerRadius="18" Padding="14,11"
+                                                        Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.1">
+                                                    <Grid ColumnSpacing="10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="36" Height="36" CornerRadius="12" Background="#326CF8FF" BorderBrush="#668CF8FF" BorderThickness="1">
+                                                            <FontIcon Glyph="&#xE714;" FontSize="15" Foreground="#82FAFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="馆藏影像" Foreground="#9AB8E2" FontSize="10.5"/>
+                                                            <TextBlock x:Name="StatVideosValue" Text="0 部" Foreground="#FFFFFF" FontSize="17" FontWeight="Bold"/>
+                                                            <TextBlock x:Name="StatTotalDurSub" Text="总时长 0 分钟" Foreground="#7EE8FF" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- 晶块 2：超清 / 4K / HDR / 无损 -->
+                                                <Border x:Name="StatHdTile" Grid.Row="0" Grid.Column="1" CornerRadius="18" Padding="14,11"
+                                                        Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.1"
+                                                        Tapped="StatHdTile_Tapped" ToolTipService.ToolTip="点击一键筛选 4K / HDR / 无损高规格影像">
+                                                    <Grid ColumnSpacing="10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="36" Height="36" CornerRadius="12" Background="#38FFD87A" BorderBrush="#76FFE49A" BorderThickness="1">
+                                                            <FontIcon Glyph="&#xE734;" FontSize="15" Foreground="#FFE69A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="超清 · 无损" Foreground="#9AB8E2" FontSize="10.5"/>
+                                                            <TextBlock x:Name="StatHdValue" Text="0 部" Foreground="#FFE8A6" FontSize="17" FontWeight="Bold"/>
+                                                            <TextBlock Text="4K · HDR · Hi-Res" Foreground="#B8CEEE" FontSize="10"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- 晶块 3：合集分组 -->
+                                                <Border x:Name="StatCollTile" Grid.Row="1" Grid.Column="0" CornerRadius="18" Padding="14,11"
+                                                        Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.1"
+                                                        Tapped="StatCollTile_Tapped" ToolTipService.ToolTip="点击进入合集空间">
+                                                    <Grid ColumnSpacing="10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="36" Height="36" CornerRadius="12" Background="#34C488FF" BorderBrush="#6AD4A4FF" BorderThickness="1">
+                                                            <FontIcon Glyph="&#xE8B7;" FontSize="15" Foreground="#DAB4FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="收藏合集" Foreground="#9AB8E2" FontSize="10.5"/>
+                                                            <TextBlock x:Name="StatCollValue" Text="0 个" Foreground="#FFFFFF" FontSize="17" FontWeight="Bold"/>
+                                                            <TextBlock Text="点击管理播放列表" Foreground="#CAA8FF" FontSize="10"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+
+                                                <!-- 晶块 4：采集任务状态 -->
+                                                <Border x:Name="StatDlTile" Grid.Row="1" Grid.Column="1" CornerRadius="18" Padding="14,11"
+                                                        Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.1"
+                                                        Tapped="StatDlTile_Tapped" ToolTipService.ToolTip="点击打开下载中心">
+                                                    <Grid ColumnSpacing="10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="36" Height="36" CornerRadius="12" Background="#34FF7EC8" BorderBrush="#6CFF9ED8" BorderThickness="1">
+                                                            <FontIcon Glyph="&#xE896;" FontSize="15" Foreground="#FF9EE0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="下载中心" Foreground="#9AB8E2" FontSize="10.5"/>
+                                                            <TextBlock x:Name="StatDlValue" Text="空闲就绪" Foreground="#6CFFB8" FontSize="16" FontWeight="Bold"/>
+                                                            <TextBlock x:Name="StatDlSub" Text="支持 4K / Hi-Res" Foreground="#B8CEEE" FontSize="10"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+                                        </Grid>
                                     </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- Z2 凹槽快捷分类筛选坞 + 排序控制栏 -->
+                            <Border CornerRadius="18" Padding="10,7" Background="{StaticResource RecessedWellBrush}" BorderBrush="{StaticResource RecessedWellBorder}" BorderThickness="1.1">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button x:Name="FilterAllBtn" Content="✦ 全部影像" Tag="all" Click="HomeFilterBtn_Click"
+                                                AutomationProperties.AutomationId="FilterAllBtn" Style="{StaticResource TopPill}" Height="32" Padding="14,0" FontSize="12"/>
+                                        <Button x:Name="FilterResumeBtn" Content="⏱ 继续观看" Tag="resume" Click="HomeFilterBtn_Click"
+                                                AutomationProperties.AutomationId="FilterResumeBtn" Style="{StaticResource TopPill}" Height="32" Padding="14,0" FontSize="12"/>
+                                        <Button x:Name="FilterHdBtn" Content="💎 4K · 无损" Tag="hd" Click="HomeFilterBtn_Click"
+                                                AutomationProperties.AutomationId="FilterHdBtn" Style="{StaticResource TopPill}" Height="32" Padding="14,0" FontSize="12"/>
+                                        <Button x:Name="FilterBiliBtn" Content="📺 B站典藏" Tag="bilibili" Click="HomeFilterBtn_Click"
+                                                AutomationProperties.AutomationId="FilterBiliBtn" Style="{StaticResource TopPill}" Height="32" Padding="14,0" FontSize="12"/>
+                                        <Button x:Name="FilterLocalBtn" Content="📁 本地视频" Tag="local" Click="HomeFilterBtn_Click"
+                                                AutomationProperties.AutomationId="FilterLocalBtn" Style="{StaticResource TopPill}" Height="32" Padding="14,0" FontSize="12"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                        <Border x:Name="HomeCountPill" VerticalAlignment="Center"
+                                                BorderBrush="#529AF4FF" BorderThickness="1" CornerRadius="13" Padding="12,4.5">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                    <GradientStop Color="#2E6CF8FF" Offset="0"/>
+                                                    <GradientStop Color="#2AD292FF" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                            <TextBlock x:Name="HomeCountText" Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <FontIcon Glyph="&#xE8CB;" FontSize="13" Foreground="#9CEEFF" VerticalAlignment="Center"/>
+                                        <ComboBox x:Name="HomeSortCombo" AutomationProperties.AutomationId="HomeSortCombo"
+                                                  SelectedIndex="0" SelectionChanged="HomeSortCombo_SelectionChanged"
+                                                  Background="#C0111F4C" BorderBrush="#52A4F2FF" BorderThickness="1.1"
+                                                  Foreground="#FFFFFF" CornerRadius="13" FontSize="12" MinWidth="128" MinHeight="33">
+                                            <ComboBoxItem Content="默认排序" Tag="default"/>
+                                            <ComboBoxItem Content="标题 A-Z" Tag="title"/>
+                                            <ComboBoxItem Content="时长从长到短" Tag="duration"/>
+                                            <ComboBoxItem Content="按 UP 主" Tag="author"/>
+                                        </ComboBox>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
-                        </Grid>
+                        </StackPanel>
                     </GridView.Header>
                     <GridView.ItemTemplate>
                         <DataTemplate>
@@ -763,7 +994,7 @@
                                         </MenuFlyout>
                                     </Border.ContextFlyout>
                                     <StackPanel>
-                                        <!-- 精确 GPU 圆角裁剪封面（放大 1.07x + 悬停全息扫光零溢出） -->
+                                        <!-- 精确 GPU 圆角裁剪封面（真 3D 透视倾斜 + 跟随光标镜面高光 + 1.07x 视差缩放） -->
                                         <Grid x:Name="CoverClipHost" Height="158" Background="{Binding ThumbBrush}">
                                             <!-- 无封面时的艺术星菱水印背景 -->
                                             <Grid Visibility="{Binding PlaceholderVisibility}" IsHitTestVisible="False" Opacity="0.28">
@@ -776,53 +1007,67 @@
                                                        Foreground="#F2FAFF" FontSize="12.5" FontWeight="SemiBold"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
                                                        TextTrimming="CharacterEllipsis" MaxLines="3" Margin="16" TextAlignment="Center"/>
-                                            <!-- 顶部液态玻璃高光折射膜 -->
-                                            <Border Height="42" VerticalAlignment="Top" Background="{StaticResource LiquidGlassGloss}" IsHitTestVisible="False"/>
+                                            <!-- 柔和曲面受光层（自然径向柔光） -->
+                                            <Border Background="{StaticResource LiquidGlassGloss}" IsHitTestVisible="False"/>
+                                            <!-- 光标实时跟随的镜面柔光球（悬停 3D 倾斜时沿曲面流动） -->
+                                            <Ellipse x:Name="CardGlareLight" Width="210" Height="210" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                     Fill="{StaticResource CardGlareBrush}" Opacity="0" IsHitTestVisible="False"/>
                                             <!-- 悬停全息斜向扫光 -->
                                             <Border x:Name="CardHoverSheen" Width="150" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                                                     Background="{StaticResource CardSheenBrush}" Opacity="0" IsHitTestVisible="False"/>
-                                            <!-- 顶部 1px 水晶受光棱线 -->
-                                            <Rectangle Height="1.2" VerticalAlignment="Top" Fill="#66FFFFFF" IsHitTestVisible="False"/>
+                                            <!-- 顶部柔光受光微棱 -->
+                                            <Rectangle Height="1" VerticalAlignment="Top" Fill="#44FFFFFF" IsHitTestVisible="False"/>
                                             <!-- 底部宝石蓝紫电影暗角遮罩 -->
-                                            <Border VerticalAlignment="Bottom" Height="62" IsHitTestVisible="False">
+                                            <Border VerticalAlignment="Bottom" Height="64" IsHitTestVisible="False">
                                                 <Border.Background>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                                         <GradientStop Color="#00000000" Offset="0"/>
-                                                        <GradientStop Color="#CC121A40" Offset="1"/>
+                                                        <GradientStop Color="#D60D1536" Offset="1"/>
                                                     </LinearGradientBrush>
                                                 </Border.Background>
                                             </Border>
                                             <!-- 悬停弹出：双环虹彩水晶播放球徽 -->
                                             <Border x:Name="PlayBadge" Width="54" Height="54" CornerRadius="27"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                    BorderThickness="1.6" Opacity="0" IsHitTestVisible="False">
+                                                    BorderThickness="1.5" Opacity="0" IsHitTestVisible="False">
                                                 <Border.Background>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#DD20408A" Offset="0"/>
-                                                        <GradientStop Color="#DD522888" Offset="1"/>
+                                                        <GradientStop Color="#DD1C3B84" Offset="0"/>
+                                                        <GradientStop Color="#DD4A2480" Offset="1"/>
                                                     </LinearGradientBrush>
                                                 </Border.Background>
                                                 <Border.BorderBrush>
                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                        <GradientStop Color="#FF7AF8FF" Offset="0"/>
-                                                        <GradientStop Color="#FFFF94DC" Offset="0.55"/>
-                                                        <GradientStop Color="#FFFFE294" Offset="1"/>
+                                                        <GradientStop Color="#EEB8FCFF" Offset="0"/>
+                                                        <GradientStop Color="#AAFF9CE0" Offset="0.55"/>
+                                                        <GradientStop Color="#DDFFE6A4" Offset="1"/>
                                                     </LinearGradientBrush>
                                                 </Border.BorderBrush>
                                                 <Border Width="42" Height="42" CornerRadius="21" BorderThickness="1"
-                                                        HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="#66FFFFFF">
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="#52FFFFFF">
                                                     <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="#FFFFFF" Margin="3,0,0,0"
                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Border>
                                             </Border>
-                                            <!-- 断点续播微胶囊（左上） -->
-                                            <Border Visibility="{Binding ResumeVis}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,9,0,0"
-                                                    CornerRadius="9" Padding="8,2.5" Background="#CC122250" BorderBrush="#887AF8FF" BorderThickness="1" IsHitTestVisible="False">
-                                                <TextBlock Text="{Binding ResumeBadgeText}" Foreground="#98FAFF" FontSize="10" FontWeight="Bold"/>
+                                            <!-- 左上角：画质/规格晶标 + 断点续播微胶囊 -->
+                                            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,9,0,0" IsHitTestVisible="False">
+                                                <Border Visibility="{Binding QualityVis}" HorizontalAlignment="Left"
+                                                        CornerRadius="8" Padding="7,2" Background="{Binding QualityBadgeBg}" BorderBrush="#56FFFFFF" BorderThickness="1">
+                                                    <TextBlock Text="{Binding QualityBadge}" Foreground="{Binding QualityBadgeFg}" FontSize="9.5" FontWeight="ExtraBold" CharacterSpacing="50"/>
+                                                </Border>
+                                                <Border Visibility="{Binding ResumeVis}" HorizontalAlignment="Left"
+                                                        CornerRadius="8" Padding="7,2" Background="#CC102252" BorderBrush="#767AF8FF" BorderThickness="1">
+                                                    <TextBlock Text="{Binding ResumeBadgeText}" Foreground="#98FAFF" FontSize="9.5" FontWeight="Bold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <!-- 左下角：字幕标识 CC -->
+                                            <Border Visibility="{Binding SubtitleBadgeVis}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="9,0,0,9"
+                                                    CornerRadius="7" Padding="6,1.5" Background="#CC122048" BorderBrush="#489CE8FF" BorderThickness="1" IsHitTestVisible="False">
+                                                <TextBlock Text="CC" Foreground="#BCEEFF" FontSize="9" FontWeight="Bold"/>
                                             </Border>
-                                            <!-- 时长微胶囊 -->
+                                            <!-- 右下角：时长微胶囊 -->
                                             <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,9"
-                                                    CornerRadius="9" Padding="8,2.5" Background="#CC101E4A" BorderBrush="#749AF4FF" BorderThickness="1">
+                                                    CornerRadius="9" Padding="8,2.5" Background="#D20B173B" BorderBrush="#529AF4FF" BorderThickness="1">
                                                 <TextBlock Text="{Binding Duration}" Foreground="#FFFFFF" FontSize="10.5" FontWeight="Bold"/>
                                             </Border>
                                             <!-- 底部极光断点续播进度光条 -->
@@ -839,35 +1084,48 @@
                                             </Grid>
                                             <Button Content="＋" Tag="{Binding}" Click="CardAddToCollection_Click"
                                                     Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,9,44,0"
-                                                    Background="#DC183070" BorderBrush="#967AF8FF" BorderThickness="1.2" Foreground="#FFFFFF"
+                                                    Background="#DC183070" BorderBrush="#887AF8FF" BorderThickness="1.1" Foreground="#FFFFFF"
                                                     CornerRadius="15" FontSize="13.5" Padding="0" ToolTipService.ToolTip="加入合集"
                                                     Opacity="0" IsHitTestVisible="False"/>
                                             <Button Content="✕" Tag="{Binding}" Click="CardDelete_Click"
                                                     Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,9,9,0"
-                                                    Background="#DC52163A" BorderBrush="#96FF88B4" BorderThickness="1.2" Foreground="#FFE0EC"
+                                                    Background="#DC52163A" BorderBrush="#88FF88B4" BorderThickness="1.1" Foreground="#FFE0EC"
                                                     CornerRadius="15" FontSize="11" Padding="0" ToolTipService.ToolTip="删除视频"
                                                     Opacity="0" IsHitTestVisible="False"/>
                                         </Grid>
-                                        <!-- 信息区（全息细棱分隔 + 标题 + 作者） -->
-                                        <Border BorderBrush="#389EEBFF" BorderThickness="0,1,0,0" Padding="14,11,14,13">
-                                            <StackPanel Spacing="6">
+                                        <!-- 信息区（玻璃切面内棱 + 标题 + 立体作者徽章 + 来源标签） -->
+                                        <Border BorderBrush="#249CE8FF" BorderThickness="0,1,0,0" Padding="14,11,14,13">
+                                            <StackPanel Spacing="8">
                                                 <Grid Height="40" VerticalAlignment="Top">
                                                     <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold"
                                                                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                                VerticalAlignment="Top"/>
                                                 </Grid>
-                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                                    <Border Width="7" Height="7" CornerRadius="3.5" VerticalAlignment="Center">
-                                                        <Border.Background>
-                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                                <GradientStop Color="#6CF8FF" Offset="0"/>
-                                                                <GradientStop Color="#FF8CE0" Offset="1"/>
-                                                            </LinearGradientBrush>
-                                                        </Border.Background>
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                        <Border Width="20" Height="20" CornerRadius="10" BorderBrush="#64A8F4FF" BorderThickness="1">
+                                                            <Border.Background>
+                                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                    <GradientStop Color="#886CF8FF" Offset="0"/>
+                                                                    <GradientStop Color="#88C88CFF" Offset="0.6"/>
+                                                                    <GradientStop Color="#88FF8CD8" Offset="1"/>
+                                                                </LinearGradientBrush>
+                                                            </Border.Background>
+                                                            <TextBlock Text="{Binding AuthorInitial}" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Author}" Foreground="#C8DDFC" FontSize="11.5"
+                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="160"/>
+                                                    </StackPanel>
+                                                    <Border Grid.Column="1" CornerRadius="8" Padding="7,2" VerticalAlignment="Center"
+                                                            Background="#440C173A" BorderBrush="#349CE8FF" BorderThickness="1">
+                                                        <TextBlock Text="{Binding SourceLabel}" Foreground="#A8CEFA" FontSize="10" FontWeight="SemiBold"/>
                                                     </Border>
-                                                    <TextBlock Text="{Binding Author}" Foreground="#C2DAFA" FontSize="11.5"
-                                                               TextTrimming="CharacterEllipsis" MaxWidth="226"/>
-                                                </StackPanel>
+                                                </Grid>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
