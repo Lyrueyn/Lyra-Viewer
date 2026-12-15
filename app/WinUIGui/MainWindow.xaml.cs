@@ -215,15 +215,20 @@ public sealed partial class MainWindow : Window
         // 资源管理器双击 .lyrnb 时由安装器把文件路径作为参数传进来。
         try
         {
+            bool startEditArg = Environment.GetCommandLineArgs().Skip(1)
+                .Any(a => string.Equals(a, "--edit", StringComparison.OrdinalIgnoreCase));
             string? notebookArg = Environment.GetCommandLineArgs().Skip(1)
                 .FirstOrDefault(p => p.EndsWith(".lyrnb", StringComparison.OrdinalIgnoreCase) && File.Exists(p));
             if (!string.IsNullOrEmpty(notebookArg))
                 DispatcherQueue.TryEnqueue(() => OpenNotebookFile(notebookArg));
-                string? htmlArg = Environment.GetCommandLineArgs().Skip(1)
-                    .FirstOrDefault(p => (p.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
-                                          p.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)) && File.Exists(p));
-                if (!string.IsNullOrEmpty(htmlArg))
-                    DispatcherQueue.TryEnqueue(() => OpenReaderFile(htmlArg));
+            string? readerArg = Environment.GetCommandLineArgs().Skip(1)
+                .FirstOrDefault(p => (p.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+                                      p.EndsWith(".htm", StringComparison.OrdinalIgnoreCase) ||
+                                      p.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) ||
+                                      p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ||
+                                      p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) && File.Exists(p));
+            if (!string.IsNullOrEmpty(readerArg))
+                DispatcherQueue.TryEnqueue(() => OpenReaderFile(readerArg, startEditArg));
         }
         catch { }
         // ★ 先绑定拖拽排序的集合，再加载数据（LoadVideosAsync 会往 _cards 里填）
@@ -1815,7 +1820,7 @@ public sealed partial class MainWindow : Window
     /// 若笔记本扩展已安装，则链接式加入书库（不复制文件）并打开编辑窗口。
     /// </summary>
     /// <summary>用已安装的 reader 扩展打开一个文件（命令行 / 拖放 / 关联启动）。</summary>
-    public bool OpenReaderFile(string path)
+    public bool OpenReaderFile(string path, bool startEdit = false)
     {
         try
         {
@@ -1829,7 +1834,7 @@ public sealed partial class MainWindow : Window
                 .FirstOrDefault(x => string.Equals(Path.GetFullPath(x.Path), full, StringComparison.OrdinalIgnoreCase));
             if (existing == null) ExtensionLibraryService.AddLinkedFile(def, full);
             if (_extensionViews.TryGetValue(def.Info.Id, out var view) && view is ExtensionTabView tv) tv.Refresh();
-            var win = ExtensionManager.OpenReader(def, full);
+            var win = ExtensionManager.OpenReader(def, full, startEdit: startEdit);
             if (win == null) return false;
             win.Activate();
             return true;
@@ -1902,6 +1907,25 @@ public sealed partial class MainWindow : Window
             return (true, def.Info.Id, item.Title, "");
         }
         catch (Exception ex) { return (false, "", "", ex.Message); }
+    }
+
+    public void NotifyBookSaved(string extensionId, string path)
+    {
+        try
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    var synced = ExtensionLibraryService.SyncBookMetadata(extensionId, path);
+                    if (_extensionViews.TryGetValue(extensionId, out var view) && view is ExtensionTabView tv)
+                        tv.RefreshAfterBookSaved(synced?.Id);
+                    if (synced != null) ShowStatus($"✓ 已保存并同步书库：《{synced.Title}》");
+                }
+                catch { }
+            });
+        }
+        catch { }
     }
 
 

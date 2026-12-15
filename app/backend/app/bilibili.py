@@ -18,6 +18,7 @@ import random
 import re
 import string
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -848,28 +849,87 @@ def get_playurl(bvid: str, cid: int, qn: int = 120, hi_res: bool = True) -> dict
     raise RuntimeError("该视频无可用 DASH 流（可能需登录或视频受限）")
 
 
-def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 256) -> None:
-    """按 Range 分片下载（B 站流媒体防盗链需要 Referer/UA/Cookie）。
+def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 1024) -> None:
+    """下载 B 站流媒体。**必须使用有限长度的 Range 请求**。
 
-    progress_cb 每块都会被调用：既能上报进度，也能抛异常中断（取消检查）。
-    无 Content-Length（chunked）时以近似值上报，保证进度回调仍被高频触发。
+    2026-12 B 站 Akamai 节点开始拒绝 `Range: bytes=0-` 的开放式 Range 和不带 Range 的整文件 GET
+    （直接返回 403 Access Denied），但 `bytes=0-0` / `bytes=0-65535` 这类有限 Range 正常。
+    所以这里先用 bytes=0-0 探测总大小，再按 1MB 有限区间逐块下载，既兼容防盗链，也能上报进度。
     """
-    headers = dict(_headers())
-    headers["Range"] = "bytes=0-"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
-        total = int(r.headers.get("Content-Length") or 0) or None
-        done = 0
-        while True:
-            b = r.read(chunk)
-            if not b:
-                break
-            f.write(b)
-            done += len(b)
-            if progress_cb:
-                # 有 total 用真实比例；无 total 用"已下载字节数"作为单调递增值，仅用于取消检查触发
-                progress_cb(done / total if total else done / (done + 1))
+    base_headers = _headers()
 
+    def _open(start: int, end: int):
+        h = dict(base_headers)
+        h["Range"] = "bytes={}-{}".format(start, end)
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30)
+
+    # 1) 探测总长度（有限 Range；同时拿到 200 的服务器则直接流式写整包）
+    total = None
+    try:
+        with _open(0, 0) as r:
+            if getattr(r, "status", 206) == 200:
+                # 服务器忽略 Range，直接返回了整包
+                with open(dest, "wb") as f:
+                    done = 0
+                    while True:
+                        b = r.read(chunk)
+                        if not b:
+                            break
+                        f.write(b); done += len(b)
+                        if progress_cb:
+                            progress_cb(done / (done + 1))
+                return
+            cr = r.headers.get("Content-Range") or ""
+            if "/" in cr:
+                try: total = int(cr.rsplit("/", 1)[1])
+                except Exception: total = None
+    except urllib.error.HTTPError as e:
+        if e.code != 416:
+            raise
+
+    if total is not None and total <= 0:
+        total = None
+
+    # 2) 有限区间分块下载
+    with open(dest, "wb") as f:
+        done = 0
+        start = 0
+        while True:
+            end = (min(total - 1, start + chunk - 1) if total else start + chunk - 1)
+            if total is not None and end < start:
+                break
+            try:
+                with _open(start, end) as r:
+                    if getattr(r, "status", 206) == 200:
+                        # 某块被服务器当作整包返回：直接读完，避免重复写入
+                        while True:
+                            b = r.read(chunk)
+                            if not b:
+                                break
+                            f.write(b); done += len(b)
+                            if progress_cb:
+                                progress_cb(done / (done + 1) if not total else min(1.0, done / total))
+                        return
+                    wrote = 0
+                    while True:
+                        b = r.read(chunk)
+                        if not b:
+                            break
+                        f.write(b); wrote += len(b); done += len(b)
+                        if progress_cb:
+                            progress_cb(done / total if total else done / (done + 1))
+            except urllib.error.HTTPError as e:
+                if e.code == 416:
+                    break       # 已经到文件尾
+                raise
+            if wrote <= 0:
+                break
+            start += wrote
+            if total is not None and done >= total:
+                break
+            if total is None and wrote < chunk:
+                # 无法得知总长时，短块一般意味着最后一块；下一轮若 416 也会结束
+                pass
 
 def download_video(bvid: str, cid: int, out_dir: Path,
                    progress_cb=None, title: Optional[str] = None,

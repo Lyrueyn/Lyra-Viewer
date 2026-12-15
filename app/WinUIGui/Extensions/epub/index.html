@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>璃鸢镜 · EPUB 阅读器 & 编辑工坊</title>
+<link rel="stylesheet" href="reader.css?v=2.0.0"/>
+<link rel="stylesheet" href="editor.css?v=2.0.0"/>
+</head>
+<body class="mode-reader">
+<div id="app">
+  <!-- 顶部棱镜玻璃工具栏 -->
+  <header id="toolbar">
+    <div class="tb-group tb-left">
+      <button id="sidebarBtn" class="icon-btn" title="切换目录 / 书签 / 批注 (S)" aria-label="目录侧栏">☰</button>
+      <div class="brand-pill" title="星璃典藏 EPUB 2.0">✦ LUMINA</div>
+      <div id="bookTitle">璃鸢镜 · EPUB 阅读器 & 编辑工坊</div>
+    </div>
+
+    <!-- 阅读 / 编辑工坊 模式切换胶囊 -->
+    <div class="mode-switcher" role="tablist" aria-label="工作模式">
+      <button id="modeReadBtn" class="mode-tab active" role="tab" aria-selected="true" title="沉浸阅读模式 (Ctrl+E)">📖 阅读</button>
+      <button id="modeEditBtn" class="mode-tab" role="tab" aria-selected="false" title="进入 EPUB 编辑工坊 (Ctrl+E)">✎ 编辑工坊<span id="editorDirtyDot" class="dirty-dot" hidden></span></button>
+    </div>
+
+    <!-- 阅读模式工具区 -->
+    <div id="readerTools" class="tb-group tb-right">
+      <button id="newBookBtn" class="ghost-btn" title="新建一本空白 EPUB 3">＋ 新建</button>
+      <button id="openBtn" class="primary-btn" title="打开本地 EPUB 文件">打开 EPUB</button>
+      <div class="tb-sep"></div>
+      <button id="findBtn" class="soft-btn" title="全文查找 (Ctrl+F)">🔍 查找</button>
+      <button id="addBookmarkBtn" class="soft-btn" title="添加书签 (Ctrl+B)">🔖 书签</button>
+      <button id="ttsToggleBtn" class="soft-btn" title="语音听书朗读 (T)">🎧 听书</button>
+      <div class="tb-sep"></div>
+      <div class="nav-pill">
+        <button id="chapterPrev" class="mini-btn" title="上一章">⏮</button>
+        <button id="pagePrev" class="mini-btn" title="上一页 (←)">‹</button>
+        <span id="pageBox"><input id="pageInput" value="1" aria-label="页码"/> <span id="pageTotal">/ 0</span></span>
+        <button id="pageNext" class="mini-btn" title="下一页 (→)">›</button>
+        <button id="chapterNext" class="mini-btn" title="下一章">⏭</button>
+      </div>
+      <div class="tb-sep"></div>
+      <button id="zenBtn" class="icon-btn" title="沉浸专注模式 (F)">⛶</button>
+      <button id="settingsBtn" class="icon-btn" title="排版与主题设置">⚙</button>
+      <button id="helpBtn" class="icon-btn" title="快捷键说明 (?)">?</button>
+    </div>
+
+    <!-- 编辑工坊工具区 -->
+    <div id="editorTools" class="tb-group tb-right" hidden>
+      <button id="edNewBookBtn" class="ghost-btn" title="新建空白 EPUB">＋ 新书</button>
+      <button id="edValidateBtn" class="soft-btn" title="检查 EPUB 规范与 XML 完整性">✓ 规范体检</button>
+      <button id="edFindReplaceBtn" class="soft-btn" title="查找与替换 (Ctrl+H)">⇄ 查找替换</button>
+      <div class="tb-sep"></div>
+      <button id="edExportMenuBtn" class="soft-btn" title="导出为 EPUB / TXT / HTML">⤓ 导出 ▾</button>
+      <button id="edSaveBtn" class="primary-btn" title="保存回原 EPUB 并同步书库 (Ctrl+S)">💾 保存回原书</button>
+    </div>
+
+    <input id="file" type="file" accept=".epub,application/epub+zip"/>
+  </header>
+
+  <!-- 沉浸模式顶部呼出热区 -->
+  <div id="zenTopBar" class="zen-bar" hidden>
+    <span id="zenTitle">沉浸阅读中</span>
+    <button id="zenExitBtn" class="soft-btn">退出沉浸 (Esc / F)</button>
+  </div>
+
+  <!-- ===================== 阅读主工作区 ===================== -->
+  <div id="body">
+    <aside id="sidebar">
+      <div class="side-tabs">
+        <button data-tab="toc" class="active">目录</button>
+        <button data-tab="bookmarks">书签</button>
+        <button data-tab="notes">批注</button>
+      </div>
+      <div id="tocFilterWrap" class="side-search-wrap">
+        <input id="tocFilterInput" type="search" placeholder="筛选章节标题…" autocomplete="off"/>
+      </div>
+      <div id="notesToolbar" class="notes-toolbar" hidden>
+        <span id="notesCountLabel">0 条高亮/批注</span>
+        <button id="exportNotesBtn" class="mini-pill-btn" title="导出所有高亮与批注为 Markdown">导出 MD</button>
+      </div>
+      <div class="side-scroll">
+        <div id="tocList"></div>
+        <div id="bookmarkList" class="hidden"></div>
+        <div id="notesList" class="hidden"></div>
+        <div id="sideEmpty" class="side-empty"></div>
+      </div>
+    </aside>
+
+    <main id="main">
+      <!-- 空状态迎宾舞台 -->
+      <div id="empty">
+        <div class="empty-card">
+          <div class="empty-orb">📖</div>
+          <div class="empty-kicker">✦ LUMINA EPUB ATELIER · 2.0</div>
+          <h2>打开或创作一本典藏 EPUB</h2>
+          <p>支持 3D 玻璃沉浸阅读、双栏精装/连续滚动、多色高亮批注、语音听书朗读，<br/>内置全功能 EPUB 3 编辑工坊，可直接修改章节、封面、样式并无损写回原书。</p>
+          <div class="empty-actions">
+            <button id="emptyOpenBtn" class="primary-btn lg">选择 EPUB 文件</button>
+            <button id="emptyNewBtn" class="soft-btn lg">✦ 新建空白 EPUB</button>
+          </div>
+          <div class="empty-hint">也可以直接把本地 .epub 文件拖进此窗口</div>
+        </div>
+      </div>
+
+      <!-- 3D 立体书页舞台 -->
+      <div id="pageFrame">
+        <div class="reading-ribbon"><div id="readingRibbonFill"></div></div>
+        <div id="bookGutter" class="book-gutter" aria-hidden="true"></div>
+        <iframe id="chapterFrame" sandbox="allow-same-origin" scrolling="no" title="正文"></iframe>
+
+        <!-- 选字高亮浮窗 -->
+        <div id="hlPopover" class="hl-popover" hidden>
+          <button class="hl-swatch cyan" data-color="cyan" title="星青高亮"></button>
+          <button class="hl-swatch gold" data-color="gold" title="鎏金高亮"></button>
+          <button class="hl-swatch rose" data-color="rose" title="绯樱高亮"></button>
+          <button class="hl-swatch jade" data-color="jade" title="翠玉高亮"></button>
+          <span class="hl-sep"></span>
+          <button id="hlNoteBtn" class="hl-act" title="添加批注">✎ 批注</button>
+          <button id="hlCopyBtn" class="hl-act" title="复制文本">复制</button>
+          <button id="hlSpeakBtn" class="hl-act" title="朗读选中">🔊</button>
+        </div>
+
+        <div id="loadingOverlay" class="show">
+          <div class="spinner"></div>
+          <div id="loadingText">正在打开…</div>
+        </div>
+        <div id="errorBox">
+          <div id="errorText"></div>
+          <button id="errorRetry" class="primary-btn">重试</button>
+        </div>
+      </div>
+
+      <!-- 语音朗读 / 自动滚动悬浮控制胶囊 -->
+      <div id="ttsDock" class="tts-dock" hidden>
+        <button id="ttsPlayPauseBtn" class="primary-btn sm">▶ 朗读</button>
+        <button id="ttsStopBtn" class="soft-btn sm" title="停止朗读">■</button>
+        <label class="tts-ctl"><span>语速</span><input id="ttsRateRange" type="range" min="0.7" max="2.0" step="0.1" value="1.0"/><span id="ttsRateVal">1.0x</span></label>
+        <select id="ttsVoiceSelect" title="选择语音"></select>
+        <span class="tb-sep"></span>
+        <button id="autoScrollBtn" class="soft-btn sm" title="自动平滑滚屏（滚动模式生效）">↓ 自动滚屏</button>
+        <input id="autoScrollSpeed" type="range" min="15" max="160" step="5" value="45" title="滚屏速度" style="width:68px"/>
+        <button id="ttsCloseBtn" class="icon-btn sm" title="收起听书条">×</button>
+      </div>
+
+      <!-- 全文查找浮窗 -->
+      <section id="searchPanel" aria-label="全文查找">
+        <div class="panel-head"><h3>🔍 全文查找</h3><button id="searchClose" class="icon-btn sm" title="关闭">×</button></div>
+        <input id="searchInput" type="text" placeholder="输入关键词，按回车全书搜索…" autocomplete="off"/>
+        <div id="searchInfo">Ctrl+F 打开，Esc 关闭</div>
+        <div id="searchResults"></div>
+      </section>
+
+      <!-- 排版与主题设置浮窗 -->
+      <section id="settingsPanel" aria-label="阅读设置">
+        <div class="panel-head"><h3>✦ 阅读排版工坊</h3><button id="settingsClose" class="icon-btn sm" title="关闭">×</button></div>
+        <div class="settings-body">
+          <div class="settings-group first">
+            <h4>阅读视图模式</h4>
+            <div class="seg-group" id="layoutModeGroup">
+              <button data-layout="single" class="active">单栏翻页</button>
+              <button data-layout="double">双栏精装</button>
+              <button data-layout="scroll">连续滚动</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h4>典藏阅读主题</h4>
+            <div class="swatches">
+              <button data-theme="celestial" data-bg="#0F172A" data-fg="#E2ECFF"><i class="dot" style="background:#0F172A;border-color:#7AF8FF"></i>星璃暗夜</button>
+              <button data-theme="parchment" data-bg="#F6EFE2" data-fg="#2E251A"><i class="dot" style="background:#F6EFE2"></i>羊皮典藏</button>
+              <button data-theme="sage" data-bg="#E6F0E8" data-fg="#203827"><i class="dot" style="background:#E6F0E8"></i>护眼翡翠</button>
+              <button data-theme="paper" data-bg="#FCFBF9" data-fg="#1B1B1D"><i class="dot" style="background:#FCFBF9"></i>宣纸浅白</button>
+              <button data-theme="nightblue" data-bg="#091124" data-fg="#BDD6FF"><i class="dot" style="background:#091124"></i>深海夜蓝</button>
+              <button data-theme="obsidian" data-bg="#0B0C10" data-fg="#DCDFE6"><i class="dot" style="background:#0B0C10"></i>曜石黑</button>
+            </div>
+            <div class="color-pair">
+              <label class="setting-row compact"><span>背景色</span><input id="bgColor" type="color" value="#0F172A"/></label>
+              <label class="setting-row compact"><span>文字色</span><input id="fgColor" type="color" value="#E2ECFF"/></label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h4>字体与版式精调</h4>
+            <label class="setting-row">
+              <span>正文字体</span>
+              <select id="fontFamilySelect">
+                <option value='default'>星璃默认无衬线</option>
+                <option value='serif'>典藏宋体 (Serif)</option>
+                <option value='kai'>书卷楷体 (KaiTi)</option>
+                <option value='hei'>现代黑体 (HeiTi)</option>
+                <option value='fangsong'>精致仿宋</option>
+                <option value='mono'>等宽代码体</option>
+              </select>
+            </label>
+            <label class="setting-row"><span>字号</span><input id="fontRange" type="range" min="16" max="36" step="1" value="20"/><span id="fontValue" class="val-pill">20</span></label>
+            <label class="setting-row"><span>行距</span><input id="lineRange" type="range" min="1.4" max="2.4" step="0.05" value="1.95"/><span id="lineValue" class="val-pill">1.95</span></label>
+            <label class="setting-row"><span>段间距</span><input id="paraGapRange" type="range" min="0.4" max="2.0" step="0.1" value="1.0"/><span id="paraGapValue" class="val-pill">1.0</span></label>
+            <label class="setting-row"><span>正文宽度</span><input id="widthRange" type="range" min="480" max="1100" step="20" value="880"/><span id="widthValue" class="val-pill">880</span></label>
+            <label class="setting-row"><span>段落首行缩进 (2em)</span><input id="indentToggle" type="checkbox" checked/></label>
+          </div>
+
+          <div class="settings-group">
+            <h4>阅读交互</h4>
+            <label class="setting-row"><span>允许划词选择 / 划线批注</span><input id="selectToggle" type="checkbox"/></label>
+            <label class="setting-row"><span>减少翻页动画</span><input id="motionToggle" type="checkbox"/></label>
+            <label class="setting-row"><span>显示左侧目录栏</span><input id="sidebarToggle" type="checkbox" checked/></label>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== 全功能 EPUB 编辑工坊 ===================== -->
+  <div id="editorWorkspace" hidden>
+    <!-- 左栏：章节脊柱 / 元数据与封面 / 资源与样式表 -->
+    <aside id="editorSidebar">
+      <div class="ed-side-tabs">
+        <button data-edtab="chapters" class="active">📑 章节</button>
+        <button data-edtab="meta">📘 信息/封面</button>
+        <button data-edtab="assets">🖼 资源/CSS</button>
+      </div>
+
+      <!-- 1) 章节管理面板 -->
+      <div id="edTabChapters" class="ed-tab-pane active">
+        <div class="ed-pane-actions">
+          <button id="edAddChapterBtn" class="primary-btn sm" title="在当前章节后新增章节">＋ 新增章节</button>
+          <button id="edDupChapterBtn" class="soft-btn sm" title="复制当前章节">复制</button>
+          <button id="edSplitChapterBtn" class="soft-btn sm" title="在光标位置拆分为新章节">拆分</button>
+        </div>
+        <div id="edChapterList" class="ed-list"></div>
+      </div>
+
+      <!-- 2) 书籍元数据 & 封面工坊 -->
+      <div id="edTabMeta" class="ed-tab-pane">
+        <div class="ed-cover-studio">
+          <div id="edCoverPreviewWrap" class="ed-cover-box">
+            <img id="edCoverImg" alt="封面预览" hidden/>
+            <div id="edCoverPlaceholder" class="ed-cover-empty">暂无封面图</div>
+          </div>
+          <div class="ed-cover-btns">
+            <button id="edPickCoverBtn" class="soft-btn sm">🖼 更换封面</button>
+            <button id="edGenCoverBtn" class="primary-btn sm">✦ 生成星璃封面</button>
+            <input id="edCoverFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden/>
+          </div>
+        </div>
+        <div class="ed-meta-form">
+          <label><span>书名 (dc:title)</span><input id="edMetaTitle" type="text" placeholder="输入书名"/></label>
+          <label><span>作者 (dc:creator)</span><input id="edMetaAuthor" type="text" placeholder="输入作者"/></label>
+          <label><span>出版社 (dc:publisher)</span><input id="edMetaPublisher" type="text" placeholder="出版社或出品方"/></label>
+          <label><span>语言 (dc:language)</span><input id="edMetaLang" type="text" placeholder="zh-CN"/></label>
+          <label><span>分类标签 (逗号分隔)</span><input id="edMetaSubject" type="text" placeholder="科幻, 文学, 轻小说"/></label>
+          <label><span>书籍简介 (dc:description)</span><textarea id="edMetaDesc" rows="4" placeholder="输入作品简介…"></textarea></label>
+          <button id="edApplyMetaBtn" class="primary-btn sm" style="width:100%">应用元数据到 OPF</button>
+        </div>
+      </div>
+
+      <!-- 3) 资源文件 & CSS 样式表 -->
+      <div id="edTabAssets" class="ed-tab-pane">
+        <div class="ed-pane-actions">
+          <button id="edUploadAssetBtn" class="primary-btn sm">＋ 导入图片</button>
+          <button id="edNewCssBtn" class="soft-btn sm">＋ 新建 CSS</button>
+          <input id="edAssetFileInput" type="file" accept="image/*" multiple hidden/>
+        </div>
+        <div class="ed-section-label">样式表 (CSS)</div>
+        <div id="edCssList" class="ed-list compact"></div>
+        <div class="ed-section-label">图片与包内资源</div>
+        <div id="edAssetList" class="ed-list"></div>
+      </div>
+    </aside>
+
+    <!-- 右侧主编辑舞台 -->
+    <section id="editorMain">
+      <!-- 章节标题栏 + 视图切换 -->
+      <div id="edChapterBar">
+        <div class="ed-chap-title-wrap">
+          <span class="ed-badge" id="edCurrentFileBadge">chapter1.xhtml</span>
+          <input id="edChapterTitleInput" type="text" placeholder="章节标题（同步更新目录与 H1）"/>
+        </div>
+        <div class="seg-group" id="edViewModeGroup">
+          <button data-edview="visual" class="active" title="所见即所得富文本排版">可视化排版</button>
+          <button data-edview="split" title="左侧 XHTML 源码 + 右侧实时书页预览">分屏预览</button>
+          <button data-edview="code" title="纯 XHTML 源码编辑">XHTML 源码</button>
+          <button data-edview="css" title="编辑书籍 CSS 样式表">样式表 CSS</button>
+        </div>
+      </div>
+
+      <!-- 富文本 & 排版工具带 -->
+      <div id="edFormatRibbon">
+        <div class="ed-tool-cluster">
+          <button data-cmd="formatBlock" data-val="H1" title="一级标题 (H1)">H1</button>
+          <button data-cmd="formatBlock" data-val="H2" title="二级标题 (H2)">H2</button>
+          <button data-cmd="formatBlock" data-val="H3" title="三级标题 (H3)">H3</button>
+          <button data-cmd="formatBlock" data-val="P" title="正文段落 (P)">正文</button>
+        </div>
+        <div class="ed-tool-cluster">
+          <button data-cmd="bold" title="加粗 (Ctrl+B)"><b>B</b></button>
+          <button data-cmd="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+          <button data-cmd="underline" title="下划线 (Ctrl+U)"><u>U</u></button>
+          <button data-cmd="strikeThrough" title="删除线"><s>S</s></button>
+        </div>
+        <div class="ed-tool-cluster">
+          <button data-cmd="formatBlock" data-val="BLOCKQUOTE" title="引用块">❝ 引用</button>
+          <button data-cmd="insertUnorderedList" title="无序列表">• 列表</button>
+          <button data-cmd="insertOrderedList" title="有序列表">1. 列表</button>
+          <button data-cmd="justifyLeft" title="左对齐">⫷</button>
+          <button data-cmd="justifyCenter" title="居中对齐">≡</button>
+          <button data-cmd="justifyRight" title="右对齐">⫸</button>
+        </div>
+        <div class="ed-tool-cluster">
+          <button id="edInsertImgBtn" title="插入图片并自动打包进 EPUB">🖼 插图</button>
+          <button id="edInsertHrBtn" title="插入章节装饰分割线">― 分割线</button>
+          <button id="edInsertRubyBtn" title="插入注音/振假名 (<ruby>)">注音</button>
+          <button id="edAutoFormatBtn" class="accent-tool" title="一键中文排版优化：规整段落、首行缩进、清除杂乱内联样式">✨ 一键排版</button>
+          <button id="edFormatXmlBtn" title="格式化 XHTML 源码并校验 XML 语法">｛｝ 格式化 XML</button>
+        </div>
+        <input id="edInlineImgInput" type="file" accept="image/*" hidden/>
+      </div>
+
+      <!-- 查找与替换条 -->
+      <div id="edFindBar" class="ed-find-bar" hidden>
+        <input id="edFindInput" type="text" placeholder="查找内容…"/>
+        <input id="edReplaceInput" type="text" placeholder="替换为…"/>
+        <label class="ed-chk"><input id="edFindRegex" type="checkbox"/> 正则</label>
+        <label class="ed-chk"><input id="edFindAllChaps" type="checkbox"/> 跨全书</label>
+        <button id="edReplaceOneBtn" class="soft-btn sm">替换本章</button>
+        <button id="edReplaceAllBtn" class="primary-btn sm">全部替换</button>
+        <span id="edFindStat" class="ed-find-stat"></span>
+        <button id="edFindCloseBtn" class="icon-btn sm">×</button>
+      </div>
+
+      <!-- 编辑器画布区 -->
+      <div id="edStage">
+        <!-- 可视化富文本画布 -->
+        <div id="edVisualPane" class="ed-pane">
+          <div class="ed-paper-sheet">
+            <div id="edVisualArea" contenteditable="true" spellcheck="false" aria-label="章节可视化正文编辑区"></div>
+          </div>
+        </div>
+
+        <!-- XHTML 源码画布 -->
+        <div id="edCodePane" class="ed-pane" hidden>
+          <div class="ed-code-head">
+            <span>XHTML 源码</span>
+            <span id="edXmlStatus" class="xml-ok">✓ XML 语法正常</span>
+          </div>
+          <textarea id="edCodeArea" spellcheck="false" aria-label="XHTML 源码编辑器"></textarea>
+        </div>
+
+        <!-- 实时预览画布（分屏模式） -->
+        <div id="edPreviewPane" class="ed-pane" hidden>
+          <div class="ed-code-head">
+            <span>实时书页预览</span>
+            <span class="ed-preview-tip">自动同步当前样式表</span>
+          </div>
+          <iframe id="edPreviewFrame" sandbox="allow-same-origin" title="实时预览"></iframe>
+        </div>
+
+        <!-- CSS 样式表编辑画布 -->
+        <div id="edCssPane" class="ed-pane" hidden>
+          <div class="ed-code-head">
+            <span id="edCssFileTitle">OEBPS/styles/style.css</span>
+            <div class="ed-css-presets">
+              <button data-csspreset="classic" class="mini-pill-btn">典雅宋体预设</button>
+              <button data-csspreset="modern" class="mini-pill-btn">现代轻小说预设</button>
+              <button data-csspreset="essay" class="mini-pill-btn">精致散文预设</button>
+            </div>
+          </div>
+          <textarea id="edCssArea" spellcheck="false" aria-label="CSS 样式表编辑器"></textarea>
+        </div>
+      </div>
+
+      <!-- 编辑器底部状态信息条 -->
+      <div id="edSubStatus">
+        <span id="edWordCount">本章 0 字 · 全书约 0 字</span>
+        <span id="edChapterCount">共 0 章</span>
+        <span id="edSaveHint" class="ed-save-hint">Ctrl+S 直接写回原书（自动备份）</span>
+      </div>
+    </section>
+
+    <!-- 导出菜单弹出层 -->
+    <div id="edExportMenu" class="glass-menu" hidden>
+      <button id="edExportEpubBtn">📘 导出为新 .epub 文件…</button>
+      <button id="edExportTxtBtn">📄 导出全书为纯文本 .txt…</button>
+      <button id="edExportHtmlBtn">🌐 导出为单页网页 .html…</button>
+    </div>
+  </div>
+
+  <!-- 底部状态栏 + 章节进度条 -->
+  <footer id="statusbar">
+    <span id="statusText">准备就绪</span>
+    <span id="saveStateText"></span>
+    <span id="readStatsText" class="read-stats"></span>
+    <div id="chapterScrubWrap" class="scrub-wrap" hidden>
+      <input id="chapterScrub" type="range" min="0" max="0" step="1" value="0" title="拖动快速跳转章节"/>
+    </div>
+    <span id="progressText"></span>
+  </footer>
+</div>
+
+<!-- 图片灯箱 -->
+<div id="lightbox" class="modal-backdrop" hidden>
+  <div class="lightbox-bar">
+    <span id="lightboxCaption">插图预览</span>
+    <div class="tb-group">
+      <button id="lbZoomOut" class="soft-btn sm">－</button>
+      <span id="lbZoomVal" class="val-pill">100%</span>
+      <button id="lbZoomIn" class="soft-btn sm">＋</button>
+      <button id="lbReset" class="soft-btn sm">重置</button>
+      <button id="lbClose" class="icon-btn sm">×</button>
+    </div>
+  </div>
+  <div id="lightboxStage" class="lightbox-stage">
+    <img id="lightboxImg" alt="放大预览"/>
+  </div>
+</div>
+
+<!-- 通用玻璃弹窗（规范体检 / 快捷键 / 批注 / 注音） -->
+<div id="glassModal" class="modal-backdrop" hidden>
+  <div class="glass-dialog">
+    <div class="panel-head">
+      <h3 id="gmTitle">提示</h3>
+      <button id="gmClose" class="icon-btn sm">×</button>
+    </div>
+    <div id="gmBody" class="gm-body"></div>
+    <div id="gmFoot" class="gm-foot"></div>
+  </div>
+</div>
+
+<!-- 悬浮 Toast 提示 -->
+<div id="toast" class="lumina-toast" hidden></div>
+
+<script src="lib/jszip.min.js"></script>
+<script src="epub-book.js?v=2.0.0"></script>
+<script src="paginator.js?v=2.0.0"></script>
+<script src="reader-state.js?v=2.0.0"></script>
+<script src="search.js?v=2.0.0"></script>
+<script src="reader.js?v=2.0.0"></script>
+<script src="reader-enhancements.js?v=2.0.0"></script>
+<script src="epub-editor.js?v=2.0.0"></script>
+</body>
+</html>

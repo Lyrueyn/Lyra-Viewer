@@ -1,4 +1,4 @@
-# 备份当前线（local-media-player）的源码/文档/数据库/配置。
+﻿# 备份当前线（local-media-player）的源码/文档/数据库/配置。
 # 不备份：data\downloads(视频)、data\enhanced、backend\.venv、第三方库、_legacy-player(已单独归档)、bin/obj。
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File backup-source.ps1
 $ErrorActionPreference = 'Stop'
@@ -26,11 +26,20 @@ Copy-Pattern "$proj\dsh_engine" '*.bat' 'dsh_engine'
 Copy-Pattern "$proj\dsh_engine" '*.py'  'dsh_engine'
 Copy-Pattern "$proj\dsh_engine" '*.md'  'dsh_engine'
 
-# 2) WinUIGui 源码（排除 bin/obj）
+# 2) WinUIGui 源码（排除 bin/obj，包含 Assets 与 Extensions）
 foreach ($sub in 'WinUIGui') {
     Get-ChildItem "$proj\$sub" -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension -in '.cs','.xaml','.csproj','.sln','.json','.manifest' } |
         ForEach-Object { New-Item -ItemType Directory -Force -Path "$dst\$sub" | Out-Null; Copy-Item $_.FullName "$dst\$sub\" -Force }
+    if (Test-Path "$proj\$sub\Extensions") {
+        Copy-Item "$proj\$sub\Extensions" "$dst\$sub\Extensions" -Recurse -Force
+    }
+    if (Test-Path "$proj\$sub\Assets") {
+        New-Item -ItemType Directory -Force -Path "$dst\$sub\Assets" | Out-Null
+        Get-ChildItem "$proj\$sub\Assets" -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in '.json','.jpg','.png','.ico' } |
+            ForEach-Object { Copy-Item $_.FullName "$dst\$sub\Assets\" -Force }
+    }
 }
 
 # 3) backend（app + tools + 顶层脚本，排除 .venv）

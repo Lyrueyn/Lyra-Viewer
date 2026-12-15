@@ -7,7 +7,8 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <Grid x:Name="LibRoot" Margin="20,14,26,16" RowSpacing="16" RequestedTheme="Dark">
+    <Grid x:Name="LibRoot" Margin="20,14,26,16" RowSpacing="16" RequestedTheme="Dark"
+          AllowDrop="True" DragOver="LibRoot_DragOver" Drop="LibRoot_Drop">
         <Grid.Resources>
             <LinearGradientBrush x:Key="LibAccentGradient" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#7AF8FF" Offset="0"/>
@@ -16,14 +17,14 @@
                 <GradientStop Color="#FF9AD6" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibCardSurface" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#DE223B78" Offset="0"/>
-                <GradientStop Color="#D4232E6B" Offset="0.52"/>
-                <GradientStop Color="#DE332064" Offset="1"/>
+                <GradientStop Color="#961A3066" Offset="0"/>
+                <GradientStop Color="#8A1A2558" Offset="0.52"/>
+                <GradientStop Color="#94281854" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibGlassBorder" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#B084F4FF" Offset="0"/>
+                <GradientStop Color="#CC8AF4FF" Offset="0"/>
                 <GradientStop Color="#66C2A2FF" Offset="0.45"/>
-                <GradientStop Color="#96FF8ED8" Offset="0.80"/>
+                <GradientStop Color="#90FF8ED8" Offset="0.80"/>
                 <GradientStop Color="#88FFE094" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibPrismTopLine" StartPoint="0,0" EndPoint="1,0">
@@ -35,9 +36,9 @@
                 <GradientStop Color="#00FFE090" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibGlassHeroBg" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#D2203A7A" Offset="0"/>
-                <GradientStop Color="#C4252E6E" Offset="0.48"/>
-                <GradientStop Color="#D23D206C" Offset="1"/>
+                <GradientStop Color="#8C182E64" Offset="0"/>
+                <GradientStop Color="#7E1C2558" Offset="0.48"/>
+                <GradientStop Color="#8A2F1958" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="LibGloss" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#3AFFFFFF" Offset="0"/>
@@ -216,6 +217,11 @@
                                             Visibility="{Binding CoverButtonVisibility}" HorizontalAlignment="Right" VerticalAlignment="Top"
                                             Margin="0,7,62,0" Padding="8,2" FontSize="10" MinHeight="24" Background="#DC52163A"
                                             Foreground="#FFE0EC" BorderBrush="#96FF88B4" BorderThickness="1" CornerRadius="10"/>
+                                    <Button Content="✎ 编辑" Tag="{Binding Path}" Click="EditEpubBtn_Click"
+                                            Visibility="{Binding EditButtonVisibility}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                            Margin="18,0,0,8" Padding="9,3" FontSize="10.5" FontWeight="SemiBold" MinHeight="24"
+                                            Background="#D816326A" Foreground="#A6FCFF" BorderBrush="#947AF8FF" BorderThickness="1" CornerRadius="10"
+                                            ToolTipService.ToolTip="直接进入 EPUB 编辑工坊"/>
                                     <Border Background="#CC101E4A" BorderBrush="#749AF4FF" BorderThickness="1" CornerRadius="9" Padding="8,2.5"
                                             VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="8">
                                         <TextBlock Text="{Binding DateText}" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"/>

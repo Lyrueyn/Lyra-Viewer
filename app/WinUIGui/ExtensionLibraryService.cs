@@ -33,6 +33,7 @@ namespace WinUIGui
             public string EntryRel { get; set; } = "";
         public ImageSource? Cover { get; set; }
         public Microsoft.UI.Xaml.Visibility CoverButtonVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
+        public Microsoft.UI.Xaml.Visibility EditButtonVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
     }
 
     /// <summary>
@@ -205,11 +206,20 @@ namespace WinUIGui
 
         public static ExtensionLibraryItem AddLinkedFile(ExtensionDefinition def, string path)
         {
+            string title = System.IO.Path.GetFileNameWithoutExtension(path);
+            string author = string.IsNullOrWhiteSpace(def.Library.AuthorFallback) ? "本地文件" : def.Library.AuthorFallback;
+            if (string.Equals(def.Library.Metadata, "epub", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            {
+                var (metaTitle, metaAuthor) = ReadEpubMeta(path);
+                if (!string.IsNullOrWhiteSpace(metaTitle)) title = metaTitle!;
+                if (!string.IsNullOrWhiteSpace(metaAuthor)) author = metaAuthor!;
+            }
             var item = new ExtensionLibraryItem
             {
                 Id = Guid.NewGuid().ToString("N"),
-                Title = System.IO.Path.GetFileNameWithoutExtension(path),
-                Author = string.IsNullOrWhiteSpace(def.Library.AuthorFallback) ? "本地文件" : def.Library.AuthorFallback,
+                Title = title,
+                Author = author,
                 Path = path,
                 AddedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 CoverPath = "",
@@ -372,10 +382,12 @@ namespace WinUIGui
 
             string title = System.IO.Path.GetFileNameWithoutExtension(dst);
             string author = string.IsNullOrWhiteSpace(def.Library.AuthorFallback) ? "本地文件" : def.Library.AuthorFallback;
-            if (string.Equals(def.Library.Metadata, "epub", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(def.Library.Metadata, "epub", StringComparison.OrdinalIgnoreCase) ||
+                dst.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
             {
-                var meta = ReadEpubTitle(dst);
-                if (!string.IsNullOrWhiteSpace(meta)) title = meta!;
+                var (metaTitle, metaAuthor) = ReadEpubMeta(dst);
+                if (!string.IsNullOrWhiteSpace(metaTitle)) title = metaTitle!;
+                if (!string.IsNullOrWhiteSpace(metaAuthor)) author = metaAuthor!;
             }
 
             var item = new ExtensionLibraryItem
@@ -432,24 +444,56 @@ namespace WinUIGui
             catch { return null; }
         }
 
-        private static string? ReadEpubTitle(string path)
+        /// <summary>EPUB 在编辑器中保存后，同步书库记录的书名、作者，并刷新自动提取的封面缓存。</summary>
+        public static ExtensionLibraryItem? SyncBookMetadata(string extId, string path)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(extId) || string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+                string full = System.IO.Path.GetFullPath(path);
+                var list = Load(extId);
+                var item = list.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.Path) &&
+                    string.Equals(System.IO.Path.GetFullPath(x.Path), full, StringComparison.OrdinalIgnoreCase));
+                if (item == null) return null;
+                if (full.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (metaTitle, metaAuthor) = ReadEpubMeta(full);
+                    if (!string.IsNullOrWhiteSpace(metaTitle)) item.Title = metaTitle!;
+                    if (!string.IsNullOrWhiteSpace(metaAuthor)) item.Author = metaAuthor!;
+                    // 若非用户自定义封面，清空旧缓存，让封面服务重新提取新版 EPUB 封面
+                    if (!string.IsNullOrWhiteSpace(item.CoverPath) &&
+                        !item.CoverPath.Contains("_custom", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { if (File.Exists(item.CoverPath)) File.Delete(item.CoverPath); } catch { }
+                        item.CoverPath = "";
+                    }
+                    Save(extId, list);
+                }
+                return item;
+            }
+            catch { return null; }
+        }
+
+        public static (string? Title, string? Author) ReadEpubMeta(string path)
         {
             try
             {
                 using var zip = ZipFile.OpenRead(path);
                 var container = zip.GetEntry("META-INF/container.xml");
-                if (container == null) return null;
+                if (container == null) return (null, null);
                 XDocument c;
                 using (var s = container.Open()) c = XDocument.Load(s);
                 string? opfPath = c.Descendants().FirstOrDefault(e => e.Name.LocalName == "rootfile")?.Attribute("full-path")?.Value;
-                if (opfPath == null) return null;
+                if (opfPath == null) return (null, null);
                 var opfEntry = zip.GetEntry(opfPath.Replace('\\', '/'));
-                if (opfEntry == null) return null;
+                if (opfEntry == null) return (null, null);
                 XDocument opf;
                 using (var s = opfEntry.Open()) opf = XDocument.Load(s);
-                return opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value;
+                string? title = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value?.Trim();
+                string? author = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "creator")?.Value?.Trim();
+                return (string.IsNullOrWhiteSpace(title) ? null : title, string.IsNullOrWhiteSpace(author) ? null : author);
             }
-            catch { return null; }
+            catch { return (null, null); }
         }
     }
 }

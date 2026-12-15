@@ -11,10 +11,10 @@
     },
     {
         "id": "epub",
-        "name": "EPUB 阅读器",
+        "name": "EPUB 阅读器 & 编辑工坊",
         "repo": "Lyrueyn/Lyra-Extension-Epub",
         "asset": "lyra-ext-epub.zip",
-        "description": "在璃鸢镜里阅读 EPUB：目录、章节、字号、进度记忆。"
+        "description": "星璃典藏 EPUB 2.0：3D 玻璃沉浸阅读器（多主题/排版/全文查找/书签批注/听书朗读/双栏与滚动/图片灯箱）+ 全功能 EPUB 编辑工坊（可视化富文本与 XHTML 源码分屏、章节管理、元数据与封面替换、样式表编辑、一键写回原书与导出）。"
     },
     {
         "id": "pdf",

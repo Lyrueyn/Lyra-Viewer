@@ -193,6 +193,8 @@ namespace WinUIGui
                     EntryRel = x.EntryRel,
                     Cover = ExtensionLibraryService.LoadCover(x.CoverPath),
                     CoverButtonVisibility = _showActions ? Visibility.Visible : Visibility.Collapsed,
+                    EditButtonVisibility = !IsProjectMode && x.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
+                        ? Visibility.Visible : Visibility.Collapsed,
                 }).ToList();
                 ApplyFilterAndSort();
                 if (!IsProjectMode && _def.Library.Cover == "first-page") _ = EnsureMissingCoversAsync(items);
@@ -356,35 +358,117 @@ namespace WinUIGui
             catch (Exception ex) { StatusText.Text = "新建失败：" + ex.Message; }
         }
         
+        public void RefreshAfterBookSaved(string? itemId)
+        {
+            if (!string.IsNullOrWhiteSpace(itemId)) _coverTried.Remove(itemId);
+            Refresh();
+        }
+
+        private void EditEpubBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string path && !string.IsNullOrWhiteSpace(path))
+                OpenPath(path, startEdit: true);
+        }
+
+        private void LibRoot_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+            {
+                e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = "拖入导入到书库";
+            }
+        }
+
+        private async void LibRoot_Drop(object sender, DragEventArgs e)
+        {
+            try
+            {
+                if (!e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
+                var items = await e.DataView.GetStorageItemsAsync();
+                int added = 0;
+                foreach (var si in items)
+                {
+                    if (IsProjectMode)
+                    {
+                        if (si is Windows.Storage.StorageFolder sf)
+                        {
+                            ExtensionLibraryService.AddLinkedFolder(_def, sf.Path);
+                            added++;
+                        }
+                    }
+                    else if (si is Windows.Storage.StorageFile sf)
+                    {
+                        string ext = Path.GetExtension(sf.Path);
+                        if (_def.Info.FileTypes.Count == 0 ||
+                            _def.Info.FileTypes.Any(t => string.Equals(t, ext, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var item = ExtensionLibraryService.AddFile(_def, sf.Path);
+                            _ = EnsureCoverAsync(item, force: false);
+                            added++;
+                        }
+                    }
+                }
+                if (added > 0)
+                {
+                    Refresh();
+                    StatusText.Text = $"已通过拖放导入 {added} 个条目";
+                }
+            }
+            catch (Exception ex) { StatusText.Text = "拖放导入失败：" + ex.Message; }
+        }
+
         private async Task CreateEpubBookAsync()
         {
             var titleBox = new TextBox
             {
+                Header = "书名",
                 Text = "新建书籍",
-                PlaceholderText = "书名",
+                PlaceholderText = "输入书名",
                 SelectionStart = 0,
                 SelectionLength = 4,
             };
+            var authorBox = new TextBox
+            {
+                Header = "作者",
+                Text = "本地作者",
+                PlaceholderText = "输入作者名",
+            };
+            var descBox = new TextBox
+            {
+                Header = "简介（可选）",
+                PlaceholderText = "一句话介绍这本书…",
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 96,
+            };
             var dialog = new ContentDialog
             {
-                Title = "新建 EPUB 书籍",
+                Title = "✦ 新建 EPUB 典藏书籍",
                 Content = new StackPanel
                 {
-                    Spacing = 8,
+                    Spacing = 10,
+                    MinWidth = 360,
                     Children =
                     {
-                        new TextBlock { Text = "书籍会创建在书库目录，之后可在编辑器中改元数据和章节。", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Gray) },
+                        new TextBlock { Text = "将创建标准 EPUB 3 电子书到书库，可在编辑工坊中自由编写章节、更换封面与自定义样式。", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 178, 206, 238)), FontSize = 12.5 },
                         titleBox,
+                        authorBox,
+                        descBox,
                     },
                 },
-                PrimaryButtonText = "创建",
+                PrimaryButtonText = "创建并进入编辑工坊",
+                SecondaryButtonText = "仅创建并阅读",
                 CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = this.XamlRoot,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var res = await dialog.ShowAsync();
+            if (res == ContentDialogResult.None) return;
             string title = titleBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(title)) title = "未命名书籍";
+            string author = authorBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(author)) author = "本地作者";
+            string desc = descBox.Text.Trim();
             string safe = new string(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray()).Trim();
             if (string.IsNullOrWhiteSpace(safe)) safe = "未命名书籍";
             string dir = ExtensionLibraryService.LibraryDir(_def.Info.Id);
@@ -392,20 +476,23 @@ namespace WinUIGui
             string path = Path.Combine(dir, safe + ".epub");
             int n = 2;
             while (File.Exists(path)) path = Path.Combine(dir, safe + "-" + n++ + ".epub");
-            File.WriteAllBytes(path, BuildNewEpub(title));
+            File.WriteAllBytes(path, BuildNewEpub(title, author, desc));
             var item = ExtensionLibraryService.AddLinkedFile(_def, path);
             Refresh();
+            _ = EnsureCoverAsync(item, force: false);
             StatusText.Text = "已新建：" + item.Title;
-            OpenPath(item.Path);
+            OpenPath(item.Path, startEdit: res == ContentDialogResult.Primary);
         }
 
         /// <summary>
         /// 生成一本最小可用的 EPUB 3：mimetype 必须第一条且不压缩，OPF/nav/一章正文/CSS。
-        /// 之后由编辑扩展继续增删章节和元数据。
+        /// 之后由编辑工坊继续增删章节、封面和元数据。
         /// </summary>
-        private static byte[] BuildNewEpub(string title)
+        private static byte[] BuildNewEpub(string title, string author = "本地作者", string description = "")
         {
             string safeTitle = SecurityElement.Escape(title) ?? "未命名书籍";
+            string safeAuthor = SecurityElement.Escape(string.IsNullOrWhiteSpace(author) ? "本地作者" : author) ?? "本地作者";
+            string safeDesc = SecurityElement.Escape(description ?? "") ?? "";
             string bookId = "urn:uuid:" + Guid.NewGuid().ToString("D");
             string modified = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
             using var ms = new MemoryStream();
@@ -423,7 +510,8 @@ namespace WinUIGui
                     "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
                     "    <dc:identifier id=\"bookid\">" + bookId + "</dc:identifier>\n" +
                     "    <dc:title>" + safeTitle + "</dc:title>\n" +
-                    "    <dc:creator>本地作者</dc:creator>\n" +
+                    "    <dc:creator>" + safeAuthor + "</dc:creator>\n" +
+                    (string.IsNullOrWhiteSpace(safeDesc) ? "" : "    <dc:description>" + safeDesc + "</dc:description>\n") +
                     "    <dc:language>zh-CN</dc:language>\n" +
                     "    <meta property=\"dcterms:modified\">" + modified + "</meta>\n" +
                     "  </metadata>\n" +
@@ -439,14 +527,14 @@ namespace WinUIGui
                     "<!DOCTYPE html>\n" +
                     "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"zh-CN\" lang=\"zh-CN\">\n" +
                     "  <head><title>目录</title><link rel=\"stylesheet\" type=\"text/css\" href=\"styles/style.css\"/></head>\n" +
-                    "  <body><nav epub:type=\"toc\" id=\"toc\"><h1>目录</h1><ol><li><a href=\"text/chapter1.xhtml\">第一章</a></li></ol></nav></body>\n" +
+                    "  <body><nav epub:type=\"toc\" id=\"toc\"><h1>目录</h1><ol><li><a href=\"text/chapter1.xhtml\">第一章 序章</a></li></ol></nav></body>\n" +
                     "</html>\n");
                 AddZipText(zip, "OEBPS/text/chapter1.xhtml",
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                     "<!DOCTYPE html>\n" +
                     "<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"zh-CN\" lang=\"zh-CN\">\n" +
-                    "  <head><title>第一章</title><link rel=\"stylesheet\" type=\"text/css\" href=\"../styles/style.css\"/></head>\n" +
-                    "  <body><h1>第一章</h1><p>在这里开始写正文。</p></body>\n" +
+                    "  <head><title>第一章 序章</title><link rel=\"stylesheet\" type=\"text/css\" href=\"../styles/style.css\"/></head>\n" +
+                    "  <body><h1>第一章 序章</h1><p>在这里开始书写你的故事。点击顶部「编辑工坊」可自由排版、插图、管理章节与封面。</p></body>\n" +
                     "</html>\n");
                 AddZipText(zip, "OEBPS/styles/style.css",
                     "body { font-family: \"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"SimSun\", serif; line-height: 1.9; margin: 2em; }\n" +
@@ -496,7 +584,7 @@ namespace WinUIGui
             if (e.ClickedItem is ExtensionLibraryCard card) OpenPath(card.Path, card.EntryRel);
         }
 
-        private void OpenPath(string path, string entryRel = "", string preferredPlugin = "")
+        private void OpenPath(string path, string entryRel = "", string preferredPlugin = "", bool startEdit = false)
         {
             try
             {
@@ -511,11 +599,11 @@ namespace WinUIGui
                     OpenEditorProject(path, entryRel, preferredPlugin);
                     return;
                 }
-                var win = ExtensionManager.OpenReader(_def, path, entryRel);
+                var win = ExtensionManager.OpenReader(_def, path, entryRel, startEdit);
                 if (win == null) { StatusText.Text = "扩展目录不存在或未启用"; return; }
                 win.Closed += (_, _) => { };
                 win.Activate();
-                StatusText.Text = "正在打开：" + Path.GetFileName(path);
+                StatusText.Text = (startEdit ? "正在进入编辑工坊：" : "正在打开：") + Path.GetFileName(path);
             }
             catch (Exception ex) { StatusText.Text = "打开失败：" + ex.Message; }
         }
@@ -607,18 +695,54 @@ namespace WinUIGui
 
         private void LibraryGrid_RightTapped(object sender, RightTappedRoutedEventArgs e)
         {
-            if (!_def.IsEditorHost) return;
             if (e.OriginalSource is not FrameworkElement fe || fe.DataContext is not ExtensionLibraryCard card) return;
-            var plugins = ExtensionCatalog.LoadDefinitions().Where(d => d.IsEditorPlugin).ToList();
-            if (plugins.Count == 0) return;
             var flyout = new MenuFlyout();
-            foreach (var plugin in plugins)
+            if (_def.IsEditorHost)
             {
-                string label = plugin.Info.Editor?.Name ?? plugin.Info.Name;
-                var item = new MenuFlyoutItem { Text = "用 " + label + " 打开" };
-                item.Click += (_, _) => OpenPath(card.Path, card.EntryRel, plugin.Info.Id);
-                flyout.Items.Add(item);
+                var plugins = ExtensionCatalog.LoadDefinitions().Where(d => d.IsEditorPlugin).ToList();
+                if (plugins.Count == 0) return;
+                foreach (var plugin in plugins)
+                {
+                    string label = plugin.Info.Editor?.Name ?? plugin.Info.Name;
+                    var item = new MenuFlyoutItem { Text = "用 " + label + " 打开" };
+                    item.Click += (_, _) => OpenPath(card.Path, card.EntryRel, plugin.Info.Id);
+                    flyout.Items.Add(item);
+                }
+                flyout.ShowAt(fe);
+                e.Handled = true;
+                return;
             }
+            var readItem = new MenuFlyoutItem { Text = "沉浸阅读", Icon = new FontIcon { Glyph = "\uE82D" } };
+            readItem.Click += (_, _) => OpenPath(card.Path, card.EntryRel);
+            flyout.Items.Add(readItem);
+            if (!IsProjectMode && card.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            {
+                var editItem = new MenuFlyoutItem { Text = "进入 EPUB 编辑工坊", Icon = new FontIcon { Glyph = "\uE70F" } };
+                editItem.Click += (_, _) => OpenPath(card.Path, card.EntryRel, startEdit: true);
+                flyout.Items.Add(editItem);
+            }
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            var coverPick = new MenuFlyoutItem { Text = "更换封面图片…", Icon = new FontIcon { Glyph = "\uE91B" } };
+            coverPick.Click += async (_, _) => await PickCoverAsync(card.Id);
+            flyout.Items.Add(coverPick);
+            var coverReset = new MenuFlyoutItem { Text = "重新生成第一页封面", Icon = new FontIcon { Glyph = "\uE72C" } };
+            coverReset.Click += async (_, _) => await ResetFirstPageAsync(card.Id);
+            flyout.Items.Add(coverReset);
+            var reveal = new MenuFlyoutItem { Text = "在资源管理器中显示", Icon = new FontIcon { Glyph = "\uE8DA" } };
+            reveal.Click += (_, _) =>
+            {
+                try
+                {
+                    if (File.Exists(card.Path))
+                        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{card.Path}\"");
+                }
+                catch { }
+            };
+            flyout.Items.Add(reveal);
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            var del = new MenuFlyoutItem { Text = "删除…", Icon = new FontIcon { Glyph = "\uE74D" } };
+            del.Click += (_, _) => _ = DeleteItemAsync(card.Id);
+            flyout.Items.Add(del);
             flyout.ShowAt(fe);
             e.Handled = true;
         }

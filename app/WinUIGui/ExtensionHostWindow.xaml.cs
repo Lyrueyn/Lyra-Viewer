@@ -215,14 +215,17 @@ namespace WinUIGui
                 }
                 if (string.Equals(_extensionId, "epub", StringComparison.OrdinalIgnoreCase))
                 {
-                    bool hasEpubEditor = false;
+                    bool hasEpubEditor = true; // 内置星璃 EPUB 编辑工坊始终可用，同时兼容独立 epub-editor 扩展
                     try
                     {
-                        hasEpubEditor = ExtensionCatalog.LoadDefinitions().Any(d => d.IsEditorPlugin &&
-                            string.Equals(d.Info.Id, "epub-editor", StringComparison.OrdinalIgnoreCase));
+                        if (ExtensionCatalog.LoadDefinitions().Any(d => d.IsEditorPlugin &&
+                            string.Equals(d.Info.Id, "epub-editor", StringComparison.OrdinalIgnoreCase)))
+                            hasEpubEditor = true;
                     }
                     catch { }
                     query += "&epubEditor=" + (hasEpubEditor ? "1" : "0");
+                    query += "&canSave=" + (_hasBook ? "1" : "0");
+                    if (_startEdit) query += "&startEdit=1";
                 }
                 if (string.Equals(_extensionId, "editor-shell", StringComparison.OrdinalIgnoreCase))
                 {
@@ -698,7 +701,7 @@ namespace WinUIGui
                 if (root.ValueKind != JsonValueKind.Object) return false;
                 string type = ReaderProtocol.GetString(root, "type", 80);
                 if (type != "host.capabilities" && type != "host.importBook" &&
-                    type != "host.workspace.load" && type != "host.workspace.save" && type != "host.file.save" && type != "host.file.import" && type != "host.file.delete" && type != "host.file.rename" && type != "host.file.mkdir" && type != "editor.open-file" && type != "editor.open-devtools" && type != "editor.cdp-command" && type != "editor.validate-html" && type != "editor.validate-css" && type != "host.project.list" && type != "host.project.info" &&
+                    type != "host.workspace.load" && type != "host.workspace.save" && type != "host.file.save" && type != "host.file.saveAs" && type != "host.file.import" && type != "host.file.delete" && type != "host.file.rename" && type != "host.file.mkdir" && type != "editor.open-file" && type != "editor.open-devtools" && type != "editor.cdp-command" && type != "editor.validate-html" && type != "editor.validate-css" && type != "host.project.list" && type != "host.project.info" &&
                     type != "host.ready") return false;
                 string requestId = ReaderProtocol.GetString(root, "requestId", 128);
                 if (type == "host.ready")
@@ -1046,12 +1049,38 @@ namespace WinUIGui
                     {
                         try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                     }
+                    // 若保存的是 EPUB，同步书库元数据和封面缓存，并同步窗口内临时目录里的 book.epub
+                    if (path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            if (!string.IsNullOrEmpty(_tempDir) && Directory.Exists(_tempDir))
+                            {
+                                string inner = !string.IsNullOrWhiteSpace(_hostSpec?.InnerName) ? _hostSpec!.InnerName : "book.epub";
+                                File.Copy(path, Path.Combine(_tempDir, inner), true);
+                            }
+                        }
+                        catch { }
+                        try { App.Main?.NotifyBookSaved(_extensionId, path); } catch { }
+                    }
                     Wv.CoreWebView2?.PostWebMessageAsJson(new JsonObject
                     {
                         ["type"] = "host.workspace.save.result",
                         ["requestId"] = requestId,
                         ["ok"] = true,
+                        ["path"] = path,
+                        ["backup"] = bak,
                     }.ToJsonString());
+                    return true;
+                }
+                if (type == "host.file.saveAs")
+                {
+                    string suggestedName = ReaderProtocol.GetString(root, "suggestedName", 260);
+                    string ext = ReaderProtocol.GetString(root, "ext", 32);
+                    string label = ReaderProtocol.GetString(root, "label", 64);
+                    string? dataB64 = root.TryGetProperty("data", out var saveAsEl) && saveAsEl.ValueKind == JsonValueKind.String
+                        ? saveAsEl.GetString() : null;
+                    _ = SaveAsAsync(requestId, suggestedName, ext, label, dataB64 ?? "");
                     return true;
                 }
                 if (type == "host.file.save")
@@ -1855,6 +1884,62 @@ namespace WinUIGui
                     catch { await Task.Delay(50); }
                 }
             });
+        }
+
+        private async Task SaveAsAsync(string requestId, string suggestedName, string ext, string label, string dataB64)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dataB64)) throw new InvalidOperationException("导出数据为空");
+                byte[] bytes = Convert.FromBase64String(dataB64);
+                if (bytes.Length > 150 * 1024 * 1024) throw new InvalidOperationException("导出文件超过 150MB");
+                if (string.IsNullOrWhiteSpace(ext) || !ext.StartsWith(".")) ext = ".epub";
+                if (string.IsNullOrWhiteSpace(label)) label = "EPUB 电子书";
+                if (string.IsNullOrWhiteSpace(suggestedName)) suggestedName = "exported-book";
+                var picker = new Windows.Storage.Pickers.FileSavePicker
+                {
+                    SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+                    SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName),
+                };
+                picker.FileTypeChoices.Add(label, new List<string> { ext });
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                var file = await picker.PickSaveFileAsync();
+                if (file == null)
+                {
+                    Wv.CoreWebView2?.PostWebMessageAsJson(new JsonObject
+                    {
+                        ["type"] = "host.file.saveAs.result",
+                        ["requestId"] = requestId,
+                        ["ok"] = false,
+                        ["cancelled"] = true,
+                    }.ToJsonString());
+                    return;
+                }
+                string tmp = file.Path + ".tmp-" + Guid.NewGuid().ToString("N");
+                try { File.WriteAllBytes(tmp, bytes); File.Move(tmp, file.Path, true); }
+                finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+                Wv.CoreWebView2?.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "host.file.saveAs.result",
+                    ["requestId"] = requestId,
+                    ["ok"] = true,
+                    ["path"] = file.Path,
+                }.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    Wv.CoreWebView2?.PostWebMessageAsJson(new JsonObject
+                    {
+                        ["type"] = "host.file.saveAs.result",
+                        ["requestId"] = requestId,
+                        ["ok"] = false,
+                        ["error"] = ex.Message,
+                    }.ToJsonString());
+                }
+                catch { }
+            }
         }
 
         private static void CopyDir(string src, string dst)

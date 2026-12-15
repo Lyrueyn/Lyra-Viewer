@@ -151,44 +151,72 @@ namespace WinUIGui
                 using var target = new CanvasRenderTarget(device, 480, 680, 96);
                 using (var ds = target.CreateDrawingSession())
                 {
-                    ds.Clear(Color.FromArgb(255, 18, 27, 38));
+                    ds.Clear(Color.FromArgb(255, 11, 18, 42));
                     using var bg = new CanvasLinearGradientBrush(device, new[]
                     {
-                        new CanvasGradientStop { Position = 0, Color = Color.FromArgb(255, 18, 27, 38) },
-                        new CanvasGradientStop { Position = 0.55f, Color = Color.FromArgb(255, 28, 42, 56) },
-                        new CanvasGradientStop { Position = 1, Color = Color.FromArgb(255, 12, 18, 25) },
+                        new CanvasGradientStop { Position = 0, Color = Color.FromArgb(255, 18, 34, 78) },
+                        new CanvasGradientStop { Position = 0.48f, Color = Color.FromArgb(255, 25, 29, 72) },
+                        new CanvasGradientStop { Position = 1, Color = Color.FromArgb(255, 44, 20, 68) },
                     })
                     {
                         StartPoint = new System.Numerics.Vector2(0, 0),
                         EndPoint = new System.Numerics.Vector2(480, 680),
                     };
                     ds.FillRectangle(new Rect(0, 0, 480, 680), bg);
+                    // 顶部斜向星璃柔光
+                    using var gloss = new CanvasLinearGradientBrush(device, new[]
+                    {
+                        new CanvasGradientStop { Position = 0, Color = Color.FromArgb(72, 122, 248, 255) },
+                        new CanvasGradientStop { Position = 0.55f, Color = Color.FromArgb(22, 210, 146, 255) },
+                        new CanvasGradientStop { Position = 1, Color = Color.FromArgb(0, 255, 255, 255) },
+                    })
+                    {
+                        StartPoint = new System.Numerics.Vector2(0, 0),
+                        EndPoint = new System.Numerics.Vector2(480, 290),
+                    };
+                    ds.FillRectangle(new Rect(0, 0, 480, 290), gloss);
+                    // 精装书脊光带 + 内嵌鎏金画框
+                    ds.FillRectangle(new Rect(0, 0, 14, 680), Color.FromArgb(65, 255, 255, 255));
+                    ds.FillRectangle(new Rect(14, 0, 3, 680), Color.FromArgb(110, 255, 224, 144));
+                    ds.DrawRoundedRectangle(new Rect(28, 24, 426, 632), 18, 18, Color.FromArgb(90, 152, 244, 255), 1.5f);
+                    // 顶部标签徽章
+                    ds.FillRoundedRectangle(new Rect(48, 46, 108, 28), 12, 12, Color.FromArgb(60, 122, 248, 255));
                     using var kindFmt = new CanvasTextFormat
                     {
                         FontFamily = "Segoe UI",
-                        FontSize = 15,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        FontSize = 13,
+                        FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     };
-                    ds.DrawText(kind, 34, 38, Color.FromArgb(255, 102, 204, 255), kindFmt);
+                    ds.DrawText("✦ " + kind, 62, 51, Color.FromArgb(255, 198, 252, 255), kindFmt);
                     using var titleFmt = new CanvasTextFormat
                     {
                         FontFamily = "Microsoft YaHei UI",
-                        FontSize = 27,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        FontSize = 30,
+                        FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                         WordWrapping = CanvasWordWrapping.Wrap,
                     };
-                    ds.DrawText(title, new Rect(34, 82, 412, 150), Color.FromArgb(255, 245, 248, 252), titleFmt);
-                    ds.FillRectangle(new Rect(34, 246, 70, 3), Color.FromArgb(255, 102, 204, 255));
+                    ds.DrawText(title, new Rect(48, 96, 386, 160), Color.FromArgb(255, 250, 253, 255), titleFmt);
+                    using var bar = new CanvasLinearGradientBrush(device, new[]
+                    {
+                        new CanvasGradientStop { Position = 0, Color = Color.FromArgb(255, 114, 248, 255) },
+                        new CanvasGradientStop { Position = 0.6f, Color = Color.FromArgb(255, 210, 146, 255) },
+                        new CanvasGradientStop { Position = 1, Color = Color.FromArgb(255, 255, 224, 148) },
+                    })
+                    {
+                        StartPoint = new System.Numerics.Vector2(48, 268),
+                        EndPoint = new System.Numerics.Vector2(220, 268),
+                    };
+                    ds.FillRoundedRectangle(new Rect(48, 266, 172, 4), 2, 2, bar);
                     using var bodyFmt = new CanvasTextFormat
                     {
                         FontFamily = "Microsoft YaHei UI",
                         FontSize = 15,
-                        LineSpacing = 26,
+                        LineSpacing = 27,
                         WordWrapping = CanvasWordWrapping.Wrap,
                     };
-                    ds.DrawText(string.IsNullOrWhiteSpace(body) ? "第一页" : body.Trim(), new Rect(34, 276, 412, 320), Color.FromArgb(255, 205, 216, 228), bodyFmt);
-                    using var footFmt = new CanvasTextFormat { FontFamily = "Microsoft YaHei UI", FontSize = 12 };
-                    ds.DrawText("璃鸢镜 · 第一页封面", 34, 630, Color.FromArgb(255, 127, 145, 164), footFmt);
+                    ds.DrawText(string.IsNullOrWhiteSpace(body) ? "典藏电子书 · 第一页" : body.Trim(), new Rect(48, 294, 386, 296), Color.FromArgb(230, 214, 228, 250), bodyFmt);
+                    using var footFmt = new CanvasTextFormat { FontFamily = "Microsoft YaHei UI", FontSize = 11.5f };
+                    ds.DrawText("璃鸢镜 · LUMINA EPUB ATELIER", 48, 616, Color.FromArgb(180, 166, 206, 245), footFmt);
                 }
                 await target.SaveAsync(dest, CanvasBitmapFileFormat.Png);
                 return new FileInfo(dest).Length > 0;

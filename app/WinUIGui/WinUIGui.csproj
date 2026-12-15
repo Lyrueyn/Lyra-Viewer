@@ -18,9 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- ★ 1.0.0 正式版：程序集/文件/产品版本（主页面显示这里的前三段） -->
-    <Version>4.1.1</Version>
-    <AssemblyVersion>4.1.1.0</AssemblyVersion>
-    <FileVersion>4.1.1.0</FileVersion>
+    <Version>4.2.0</Version>
+    <AssemblyVersion>4.2.0.0</AssemblyVersion>
+    <FileVersion>4.2.0.0</FileVersion>
     <Product>璃鸢镜</Product>
     <AssemblyTitle>璃鸢镜</AssemblyTitle>
     <Company>Lyrueyn</Company>
@@ -111,6 +111,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\extension_catalog.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Extensions\**\*">
+      <Link>extensions\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

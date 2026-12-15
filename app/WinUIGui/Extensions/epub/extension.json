@@ -1,0 +1,29 @@
+{
+  "id": "epub",
+  "name": "EPUB 阅读器 & 编辑工坊",
+  "version": "2.0.0",
+  "entry": "index.html",
+  "description": "星璃典藏 EPUB 2.0：3D 玻璃沉浸阅读器（多主题/排版/双栏滚动/全文查找/书签批注/听书朗读/图片灯箱）+ 全功能 EPUB 编辑工坊（可视化富文本与 XHTML 源码分屏、章节管理、元数据与封面制作、样式表编辑、一键写回原书与导出）。",
+  "kind": "reader",
+  "fileTypes": [".epub"],
+  "enabled": true,
+  "host": {
+    "innerName": "book.epub",
+    "fileParam": "book",
+    "keepMtime": true
+  },
+  "library": {
+    "sidebar": true,
+    "navLabel": "EPUB",
+    "glyph": "\uE82D",
+    "title": "EPUB 典藏书阁 & 编辑工坊",
+    "description": "点击书籍沉浸阅读，点击卡片「✎ 编辑」或右键进入 EPUB 编辑工坊；支持拖放导入与新建 EPUB 3。",
+    "openLabel": "打开 EPUB 文件",
+    "addLabel": "＋ 添加 EPUB 文件",
+    "newLabel": "＋ 新建 EPUB",
+    "authorFallback": "本地 EPUB",
+    "cover": "first-page",
+    "order": 10,
+    "metadata": "epub"
+  }
+}
