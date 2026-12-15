@@ -223,6 +223,8 @@ def parse_playlist(url: str, limit: int = 500, cookiefile: Optional[str] = None)
         "playlistend": limit,
         "skip_download": True,
     })
+    if cookiefile:
+        opts["cookiefile"] = str(cookiefile)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
     if not info:

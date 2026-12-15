@@ -223,7 +223,15 @@ public sealed partial class MainWindow : Window
         _poll.Interval = TimeSpan.FromMilliseconds(1500);
         _poll.Tick += (_, _) => RefreshTasksAsync();
         _poll.Start();
-        Closed += (_, _) => Backend.Stop();
+        Closed += (_, _) =>
+        {
+            try { _poll?.Stop(); } catch { }
+            try { _cardOrderTimer?.Stop(); } catch { }
+            try { _playlistOrderTimer?.Stop(); } catch { }
+            try { _video?.Close(); } catch { }
+            foreach (var h in _extHosts.ToList()) { try { h.Close(); } catch { } }
+            Backend.Stop();
+        };
         // 调试/自动化验证：DSH_AUTO_OPEN=<视频路径> → 启动即打开该视频（用于截图核对，正常使用不设即可）
         try
         {
@@ -238,8 +246,8 @@ public sealed partial class MainWindow : Window
     // ---- 首页卡片：优先后端 `/api/videos`（B站下载过的视频库），后端不在则扫本地目录 ----
     private async void LoadVideosAsync()
     {
-        // 等后端起来（最多 ~3s）
-        for (int i = 0; i < 12; i++)
+        // 等后端起来（最多 ~6s）
+        for (int i = 0; i < 24; i++)
         {
             if (await Backend.HealthAsync()) break;
             await Task.Delay(250);
@@ -249,39 +257,38 @@ public sealed partial class MainWindow : Window
         bool fromBackend = false;
         try
         {
-            if (Backend.IsRunning)
+            // 直接请求 /api/videos（不完全依赖 HealthAsync 布尔值）
+            var root = await Backend.VideosAsync();
+            try { if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("videos", out var _vs) && _vs.ValueKind == JsonValueKind.Array) VideoWindow.DmLog($"首页刷新: {_vs.GetArrayLength()} 个视频"); } catch { }
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("videos", out var arr))
             {
-                var root = await Backend.VideosAsync();
-        try { if (root.TryGetProperty("videos", out var _vs) && _vs.ValueKind == JsonValueKind.Array) VideoWindow.DmLog($"首页刷新: {_vs.GetArrayLength()} 个视频"); } catch { }
-                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("videos", out var arr))
+                int i = 0;
+                foreach (var v in arr.EnumerateArray())
                 {
-                    int i = 0;
-                    foreach (var v in arr.EnumerateArray())
+                    string title = GetStr(v, "title");
+                    string path = GetStr(v, "local_path");
+                    if (string.IsNullOrEmpty(path)) continue;   // 只显示已下载的
+                    string bvid = GetStr(v, "bvid");
+                    // ★ 封面：后端在下载时抓好的本地图片（含旧路径本地兜底 + 544px 限宽解码缓存）
+                    ImageSource? cover = LoadCoverBitmap(GetStr(v, "cover_path"), bvid);
+                    items.Add(new VideoItem
                     {
-                        string title = GetStr(v, "title");
-                        string path = GetStr(v, "local_path");
-                        if (string.IsNullOrEmpty(path)) continue;   // 只显示已下载的
-                        // ★ 封面：后端在下载时抓好的本地图片（没有就显示占位色块 + 标题）
-                        ImageSource? cover = LoadCoverBitmap(GetStr(v, "cover_path"));
-                        items.Add(new VideoItem
-                        {
-                            Title = title,
-                            Author = string.IsNullOrEmpty(GetStr(v, "up_name")) ? "B站视频" : GetStr(v, "up_name"),
-                            Plays = "点击播放",
-                            Duration = FormatDur(GetInt(v, "duration")),   // 封面右下角时长
-                            DurationMs = GetInt(v, "duration"),
-                            FilePath = path,
-                            Id = GetInt(v, "id"),
-                            Bvid = GetStr(v, "bvid"),
-                            Page = GetInt(v, "page"),
-                            OrderKey = GetStr(v, "order_key"),   // ★ 拖拽排序用的键
-                            Cover = cover,
-                            ThumbText = title,
-                            ThumbBrush = ThumbColors[i++ % ThumbColors.Length],
-                        });
-                    }
-                    fromBackend = true;
+                        Title = title,
+                        Author = string.IsNullOrEmpty(GetStr(v, "up_name")) ? "B站视频" : GetStr(v, "up_name"),
+                        Plays = "点击播放",
+                        Duration = FormatDur(GetInt(v, "duration")),   // 封面右下角时长
+                        DurationMs = GetInt(v, "duration"),
+                        FilePath = path,
+                        Id = GetInt(v, "id"),
+                        Bvid = bvid,
+                        Page = GetInt(v, "page"),
+                        OrderKey = GetStr(v, "order_key"),   // ★ 拖拽排序用的键
+                        Cover = cover,
+                        ThumbText = title,
+                        ThumbBrush = ThumbColors[i++ % ThumbColors.Length],
+                    });
                 }
+                fromBackend = true;
             }
         }
         catch { }
@@ -804,17 +811,80 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { CollTitle.Text = "加载合集失败：" + ex.Message; }
     }
 
-    /// <summary>封面：把后端给的本地图片路径加载成 BitmapImage（文件不存在/失败 → null，界面自动退回占位色块）。</summary>
-    internal static ImageSource? LoadCoverBitmap(string coverPath)
+    private static readonly Dictionary<string, WeakReference<ImageSource>> _coverCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>封面：把后端给的本地图片路径加载成限宽 BitmapImage（带旧盘符路径本地兜底 + 内存弱引用缓存，大幅省显存）。</summary>
+    internal static ImageSource? LoadCoverBitmap(string coverPath, string bvid = "")
     {
-        if (string.IsNullOrEmpty(coverPath) || !File.Exists(coverPath)) return null;
+        string resolved = "";
+        if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
+            resolved = coverPath;
+        else
+        {
+            // 迁移兜底：尝试在当前工作区 data\covers 下按文件名或 bvid.jpg 找回封面
+            try
+            {
+                string? coversDir = FindCoversDir();
+                if (!string.IsNullOrEmpty(coversDir))
+                {
+                    if (!string.IsNullOrWhiteSpace(coverPath))
+                    {
+                        string byName = Path.Combine(coversDir, Path.GetFileName(coverPath));
+                        if (File.Exists(byName)) resolved = byName;
+                    }
+                    if (string.IsNullOrEmpty(resolved) && !string.IsNullOrWhiteSpace(bvid))
+                    {
+                        string byBv = Path.Combine(coversDir, bvid.Trim() + ".jpg");
+                        if (File.Exists(byBv)) resolved = byBv;
+                    }
+                }
+            }
+            catch { }
+        }
+        if (string.IsNullOrEmpty(resolved)) return null;
         try
         {
-            if (coverPath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
-                return new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri(coverPath));
-            return new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(coverPath));
+            string full = Path.GetFullPath(resolved);
+            if (_coverCache.TryGetValue(full, out var wr) && wr.TryGetTarget(out var cached))
+                return cached;
+            var uri = new Uri(full);
+            ImageSource src;
+            if (full.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+            {
+                src = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(uri);
+            }
+            else
+            {
+                var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+                {
+                    DecodePixelWidth = 544, // 272 DIP * 2x DPI：清晰且省下数百 MB 显存
+                    DecodePixelType = Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Physical,
+                    UriSource = uri,
+                };
+                src = bmp;
+            }
+            _coverCache[full] = new WeakReference<ImageSource>(src);
+            return src;
         }
         catch { return null; }
+    }
+
+    private static string? FindCoversDir()
+    {
+        try
+        {
+            string direct = Path.Combine(AppContext.BaseDirectory, "data", "covers");
+            if (Directory.Exists(direct)) return direct;
+            var d = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int k = 0; k < 7 && d != null; k++)
+            {
+                string cand = Path.Combine(d.FullName, "data", "covers");
+                if (Directory.Exists(cand)) return cand;
+                d = d.Parent;
+            }
+        }
+        catch { }
+        return null;
     }
 
     private int _currentPlaylistId;   // 当前选中的合集 id（"从合集移除"用）
@@ -1075,7 +1145,22 @@ public sealed partial class MainWindow : Window
     {
         if ((sender as FrameworkElement)?.Tag is not PlaylistVm pl) return;
         if (!await ConfirmAsync($"删除合集《{pl.Name}》？\n（合集内的视频文件不会删除）", "删除合集")) return;
-        try { await Backend.DeletePlaylistAsync(pl.Id); LoadPlaylistsAsync(); CollTitle.Text = "合集内容"; CollItems.ItemsSource = null; }
+        try
+        {
+            await Backend.DeletePlaylistAsync(pl.Id);
+            _currentPlaylistId = 0;
+            _collLoading = true;
+            _collItems.Clear();
+            _allCollItems.Clear();
+            _collLoading = false;
+            CollTitle.Text = "合集内容";
+            CollSubTitle.Text = "从左侧选择一个合集即可浏览与拖拽排序";
+            CollBannerBg.Source = null;
+            CollEmptyTitle.Text = "选择一个合集";
+            CollEmptyHint.Text = "从左侧选择合集查看视频，或点「＋ 新建合集」创建新的收藏分组。";
+            CollEmptyState.Visibility = Visibility.Visible;
+            LoadPlaylistsAsync();
+        }
         catch (Exception ex) { ShowStatus("删除失败：" + ex.Message); }
     }
 
@@ -1858,15 +1943,22 @@ public sealed partial class MainWindow : Window
                 XamlRoot = Content.XamlRoot,
             };
             var showTask = pd.ShowAsync();
-            string path = await UpdateChecker.DownloadAsync(info.AssetUrl, info.AssetName, pct =>
+            string path;
+            try
             {
-                DispatcherQueue.TryEnqueue(() =>
+                path = await UpdateChecker.DownloadAsync(info.AssetUrl, info.AssetName, pct =>
                 {
-                    bar.Value = pct;
-                    text.Text = $"正在下载 {info.AssetName}：{pct:0.0}%";
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        bar.Value = pct;
+                        text.Text = $"正在下载 {info.AssetName}：{pct:0.0}%";
+                    });
                 });
-            });
-            pd.Hide();
+            }
+            finally
+            {
+                try { pd.Hide(); } catch { }
+            }
             text.Text = "下载完成，正在启动安装程序…";
             var psi = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true };
             System.Diagnostics.Process.Start(psi);
@@ -2474,11 +2566,17 @@ public sealed partial class MainWindow : Window
         catch { }
     }
 
-    // 轮询后端下载任务，刷新列表
+    private bool _pollingTasks;
+
+    // 轮询后端下载任务，刷新列表（防重入）
     private async Task RefreshTasksAsync()
     {
-        if (Backend.IsRunning)
+        if (_pollingTasks || !Backend.IsRunning) return;
+        _pollingTasks = true;
+        try
         {
+            if (Backend.IsRunning)
+            {
             try
             {
                 var root = await Backend.TasksAsync();
@@ -2551,6 +2649,8 @@ public sealed partial class MainWindow : Window
             }
             catch { }
         }
+        }
+        finally { _pollingTasks = false; }
     }
 
     private static string FormatDur(int ms)
@@ -2615,65 +2715,86 @@ public class CollItemVm : System.ComponentModel.INotifyPropertyChanged
 // 下载任务（列表显示用；支持属性通知，进度就地更新不闪烁）
 public class DownloadTaskVm : System.ComponentModel.INotifyPropertyChanged
 {
+    // 静态缓存画刷：避免 1.5s 轮询反复分配 COM 画刷
+    private static readonly SolidColorBrush DoneFg  = new(Windows.UI.Color.FromArgb(255, 0x7A, 0xFF, 0xC4));
+    private static readonly SolidColorBrush FailFg  = new(Windows.UI.Color.FromArgb(255, 0xFF, 0x8C, 0xB4));
+    private static readonly SolidColorBrush RunFg   = new(Windows.UI.Color.FromArgb(255, 0x7A, 0xF8, 0xFF));
+    private static readonly SolidColorBrush IdleFg  = new(Windows.UI.Color.FromArgb(255, 0xB8, 0xCE, 0xEC));
+    private static readonly SolidColorBrush DoneBg  = new(Windows.UI.Color.FromArgb(0x48, 0x1E, 0x6A, 0x4E));
+    private static readonly SolidColorBrush FailBg  = new(Windows.UI.Color.FromArgb(0x48, 0x78, 0x1E, 0x3C));
+    private static readonly SolidColorBrush RunBg   = new(Windows.UI.Color.FromArgb(0x48, 0x1C, 0x56, 0x8A));
+    private static readonly SolidColorBrush IdleBg  = new(Windows.UI.Color.FromArgb(0x38, 0x26, 0x38, 0x62));
+    private static readonly SolidColorBrush RunProg = new(Windows.UI.Color.FromArgb(255, 0x7A, 0xF8, 0xFF));
+
     public int Id { get; set; }
     public string Url { get; set; } = "";
     public string Title { get; set; } = "";   // 视频名（合集分P则为"视频名（分P名）"）
     public string DisplayTitle => string.IsNullOrEmpty(Title) ? Url : Title;   // 无标题回退显示链接
-    // ★ 后端原始状态（failed/running/done/cancelled…）：Status 是给用户看的中文，判定要靠 RawStatus
+    // ★ 后端原始状态（failed/running/done/cancelled…）：相等则跳过通知，零无效重绘
     private string _rawStatus = "";
-    public string RawStatus { get => _rawStatus; set { _rawStatus = value ?? ""; OnPC(nameof(RawStatus)); OnPC(nameof(CancelVisibility)); OnPC(nameof(RetryVisibility)); OnPC(nameof(FailureVisibility)); OnPC(nameof(StatusColor)); OnPC(nameof(StatusBg)); OnPC(nameof(ProgressColor)); } }
+    public string RawStatus
+    {
+        get => _rawStatus;
+        set
+        {
+            string nv = value ?? "";
+            if (_rawStatus == nv) return;
+            _rawStatus = nv;
+            OnPC(nameof(RawStatus)); OnPC(nameof(CancelVisibility)); OnPC(nameof(RetryVisibility));
+            OnPC(nameof(FailureVisibility)); OnPC(nameof(StatusColor)); OnPC(nameof(StatusBg)); OnPC(nameof(ProgressColor));
+        }
+    }
     private string _status = "";
-    public string Status { get => _status; set { _status = value; OnPC(nameof(Status)); OnPC(nameof(CancelVisibility)); } }
-    // ★ 下载中心配色：状态用语义色（已完成=绿 / 失败=红 / 下载中=天依蓝 / 取消·等待=灰）
-    public Brush StatusColor
+    public string Status
     {
-        get
+        get => _status;
+        set
         {
-            switch (_rawStatus)
-            {
-                case "done": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x7B, 0xCB, 0x7B));
-                case "failed": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x6B, 0x6B));
-                case "running": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x66, 0xCC, 0xFF));
-                default: return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x98, 0xA2, 0xAE));
-            }
+            string nv = value ?? "";
+            if (_status == nv) return;
+            _status = nv;
+            OnPC(nameof(Status)); OnPC(nameof(CancelVisibility));
         }
     }
-    public Brush StatusBg
-    {
-        get
-        {
-            switch (_rawStatus)
-            {
-                case "done": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1E, 0x2C, 0x22));
-                case "failed": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x2E, 0x1B, 0x1E));
-                case "running": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1A, 0x27, 0x33));
-                default: return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x23, 0x26, 0x2B));
-            }
-        }
-    }
-    public Brush ProgressColor
-    {
-        get
-        {
-            switch (_rawStatus)
-            {
-                case "done": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x7B, 0xCB, 0x7B));
-                case "failed": return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x6B, 0x6B));
-                default: return new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFB, 0x72, 0x99));
-            }
-        }
-    }
+    public Brush StatusColor => _rawStatus switch { "done" => DoneFg, "failed" => FailFg, "running" => RunFg, _ => IdleFg };
+    public Brush StatusBg => _rawStatus switch { "done" => DoneBg, "failed" => FailBg, "running" => RunBg, _ => IdleBg };
+    public Brush ProgressColor => _rawStatus switch { "done" => DoneFg, "failed" => FailFg, _ => RunProg };
     private double _progress;
-    public double Progress { get => _progress; set { _progress = value; OnPC(nameof(Progress)); OnPC(nameof(ProgressText)); } }
+    public double Progress
+    {
+        get => _progress;
+        set
+        {
+            if (Math.Abs(_progress - value) < 0.05) return;
+            _progress = value;
+            OnPC(nameof(Progress)); OnPC(nameof(ProgressText));
+        }
+    }
     public string ProgressText => Math.Round(Progress) + "%";
-    // ★ error 与 reason 来自两个不同地方，**不互相覆盖**：
-    //   error  = 下载器报的错（如"未达所选画质"）；
-    //   reason = 系统判定的原因（如"进程中断（超过 10 分钟无进度更新）"）。
-    //   显示时 error 优先（更具体），都没有就留空不占位。
     private string _error = "";
-    public string Error { get => _error; set { _error = value ?? ""; OnPC(nameof(Error)); OnPC(nameof(FailureText)); } }
+    public string Error
+    {
+        get => _error;
+        set
+        {
+            string nv = value ?? "";
+            if (_error == nv) return;
+            _error = nv;
+            OnPC(nameof(Error)); OnPC(nameof(FailureText));
+        }
+    }
     private string _reason = "";
-    public string Reason { get => _reason; set { _reason = value ?? ""; OnPC(nameof(Reason)); OnPC(nameof(FailureText)); } }
+    public string Reason
+    {
+        get => _reason;
+        set
+        {
+            string nv = value ?? "";
+            if (_reason == nv) return;
+            _reason = nv;
+            OnPC(nameof(Reason)); OnPC(nameof(FailureText));
+        }
+    }
     public string FailureText => !string.IsNullOrEmpty(_error) ? _error : _reason;
     // "取消"按钮仅在可取消状态显示（下载中/等待中/失败）
     public Visibility CancelVisibility => (Status == "下载中" || Status == "等待中" || Status == "失败") ? Visibility.Visible : Visibility.Collapsed;

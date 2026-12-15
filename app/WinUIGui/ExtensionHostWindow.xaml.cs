@@ -113,7 +113,7 @@ namespace WinUIGui
             }
             catch { }
             try { AppWindow.Closing += OnAppWindowClosing; } catch { }
-            Closed += (_, _) => { try { Wv.CoreWebView2?.Stop(); } catch { } CleanupTemp(); };
+            Closed += (_, _) => { try { StopTimers(); } catch { } try { Wv.Close(); } catch { } CleanupTemp(); };
         }
 
         private async void Root_Loaded(object sender, RoutedEventArgs e)

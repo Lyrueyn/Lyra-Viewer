@@ -430,17 +430,26 @@ def _mixin_key(orig: str) -> str:
     return "".join(orig[i] for i in MIXIN_KEY_ENC_TAB[:32])
 
 
+_WBI_CACHE: tuple[float, str, str] | None = None
+
+
 def _wbi_keys() -> tuple[str, str]:
+    """获取并缓存 B 站 WBI 签名密钥（15 分钟 TTL），避免评论/弹幕翻页反复请求 /nav 触发风控。"""
+    global _WBI_CACHE
+    now = time.time()
+    if _WBI_CACHE is not None and (now - _WBI_CACHE[0]) < 900:
+        return _WBI_CACHE[1], _WBI_CACHE[2]
     data = json.loads(_http_get("https://api.bilibili.com/x/web-interface/nav").decode("utf-8"))
     img = data["data"]["wbi_img"]
     img_key = img["img_url"].rsplit("/", 1)[1].split(".")[0]
     sub_key = img["sub_url"].rsplit("/", 1)[1].split(".")[0]
+    _WBI_CACHE = (now, img_key, sub_key)
     return img_key, sub_key
 
 
 def _wbi_sign(params: dict, img_key: str, sub_key: str) -> dict:
     mixin = _mixin_key(img_key + sub_key)
-    p = {k: str(v) for k, v in params.items()}
+    p = {k: "".join(ch for ch in str(v) if ch not in "!'()*") for k, v in params.items()}
     p["wts"] = str(int(time.time()))
     query = urllib.parse.urlencode(sorted(p.items()))
     p["w_rid"] = hashlib.md5((query + mixin).encode()).hexdigest()

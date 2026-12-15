@@ -140,6 +140,8 @@ class RealesrganEnhancer:
 
     # ---- 懒加载模型（按帧大小/显存选 tile，避免整帧爆显存）----
     def _load_model(self, frame_w: int = 0, frame_h: int = 0):
+        if getattr(self, "_upsampler", None) is not None and frame_w == 0 and frame_h == 0:
+            return self._upsampler
         try:
             import sys
             import types

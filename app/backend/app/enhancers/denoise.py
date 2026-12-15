@@ -97,15 +97,18 @@ class DenoiseEnhancer:
         #   → Windows 下第二个进程 init_df 会 PermissionError 直接失败。后端自己有日志，
         #   这里关掉 df 的文件日志（log_level=ERROR 也顺带避免 INFO 噪音刷屏）。
         model, df_state, _ = init_df(log_file=None, log_level="ERROR")
-        audio, sr = librosa.load(str(src), sr=48000, mono=True)
+        audio, sr = librosa.load(str(src), sr=48000, mono=False)
         if progress_cb:
             progress_cb(0.4)
 
-        # 0.5 的 enhance 需要 torch.Tensor（[channels, samples]）；
-        # atten_lim_db 限制最大衰减，避免把人声/音乐一起抹掉
-        audio_t = torch.from_numpy(audio).float().unsqueeze(0)  # [1, N]
+        # 0.5 的 enhance 需要 torch.Tensor（[channels, samples]）；保留立体声不压成单声道
+        audio_t = torch.from_numpy(audio).float()
+        if audio_t.ndim == 1:
+            audio_t = audio_t.unsqueeze(0)
         enhanced_t = enhance(model, df_state, audio_t, atten_lim_db=self.atten_lim_db)
-        enhanced = enhanced_t.squeeze().cpu().numpy()
+        enhanced = enhanced_t.cpu().numpy()
+        if enhanced.ndim == 2:
+            enhanced = enhanced.T  # soundfile expects [samples, channels]
         if progress_cb:
             progress_cb(0.9)
 

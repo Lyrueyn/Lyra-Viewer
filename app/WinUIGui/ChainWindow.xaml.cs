@@ -340,10 +340,11 @@ public sealed partial class ChainWindow : Window
         }
         catch { }
 
-        // 关闭时通知主窗解冻
+        // 关闭时停止全部轮询并通知主窗解冻
         this.Closed += (s, e) =>
         {
             try { _poll?.Stop(); } catch { }
+            try { _aiDepsPollTimer?.Stop(); } catch { }
             ClosedCallback?.Invoke();
         };
 
@@ -1443,10 +1444,13 @@ public sealed partial class ChainWindow : Window
     {
         try
         {
-            var rows = new List<ChainRowVm>(_chainRoots);
+            var rows = new List<ChainRowVm>();
             foreach (var r in _chainRoots)
             {
-                if (_chainExpanded.Contains(r.TaskId) && _chainChildren.TryGetValue(r.TaskId, out var kids)) rows.AddRange(kids);
+                if (_chainError.TryGetValue(r.TaskId, out var errMsg)) r.Error = errMsg;
+                rows.Add(r);
+                if (_chainExpanded.Contains(r.TaskId) && _chainChildren.TryGetValue(r.TaskId, out var kids))
+                    rows.AddRange(kids);
             }
             // ★ 修复④：内容没变就别重建（2 秒轮询每次重设 ItemsSource 会导致整个列表闪烁）
             string sig = string.Join("|", rows.Select(r => r.TaskId + ":" + r.Title + ":" + r.StatusText + ":" + r.Error));

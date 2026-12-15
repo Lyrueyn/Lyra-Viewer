@@ -5,7 +5,26 @@
 """
 from __future__ import annotations
 
-from .db import get_conn
+from pathlib import Path
+from .db import DATA_DIR, get_conn
+
+
+def _resolve_cover(cp: str, bvid: str) -> str:
+    if cp and Path(cp).exists():
+        return cp
+    cover_dir = DATA_DIR / "covers"
+    cands = []
+    if cp:
+        cands.append(cover_dir / Path(cp).name)
+    if bvid:
+        cands.append(cover_dir / (bvid.strip() + ".jpg"))
+    for cand in cands:
+        try:
+            if cand.exists() and cand.stat().st_size >= 512:
+                return str(cand)
+        except Exception:
+            pass
+    return ""
 
 
 def list_playlists() -> dict:
@@ -39,7 +58,7 @@ def playlist_items(playlist_id: int) -> dict:
         "media_type": r["media_type"], "media_id": r["media_id"], "position": r["position"],
         "title": r["title"] or "", "up_name": r["up_name"] or "",
         "local_path": r["local_path"] or "", "bvid": r["bvid"] or "",
-        "cover_path": r["cover_path"] or "", "duration": r["duration"] or 0,
+        "cover_path": _resolve_cover(r["cover_path"] or "", r["bvid"] or ""), "duration": r["duration"] or 0,
         "quality": r["quality"] or "", "page": r["page"] or 0,
     } for r in v]
     return {"playlist_id": playlist_id, "id": playlist_id,

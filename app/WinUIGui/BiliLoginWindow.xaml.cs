@@ -44,6 +44,7 @@ public sealed partial class BiliLoginWindow : Window
         this.Closed += (_, _) =>
         {
             try { _poll?.Stop(); } catch { }
+            try { Wv.Close(); } catch { }
         };
     }
 

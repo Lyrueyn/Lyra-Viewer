@@ -62,12 +62,22 @@ class Handler(BaseHTTPRequestHandler):
     def _send_error(self, code: int, detail: str) -> None:
         self._send({"detail": detail}, code)
 
+    def _check_origin_allowed(self) -> bool:
+        """拒绝来自不可信网页的跨站请求（防本机 CSRF），本机原生客户端不带 Origin 直接放行。"""
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        if _TRUSTED_ORIGIN_RE.match(origin):
+            return True
+        self._send_error(403, "forbidden origin")
+        return False
+
     def _read_json(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0:
-            # ★ 防御：有些客户端（如 .NET 的 PostAsJsonAsync）会用 chunked 传输、不带 Content-Length，
-            #   而 BaseHTTPRequestHandler 不会自动解 chunked → body 会静默读成空（字段全变默认值）。
-            #   这里至少把情况写进日志，避免以后又出现"参数莫名变成 0"。
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return {}
+        if n <= 0 or n > 32 * 1024 * 1024:
             if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
                 logger.warning("收到 chunked 请求体（未解析）path=%s → body 为空", self.path)
             return {}
@@ -78,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- 路由 ----
     def do_GET(self) -> None:
+        if not self._check_origin_allowed():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         q = urllib.parse.parse_qs(parsed.query)
@@ -112,8 +124,10 @@ class Handler(BaseHTTPRequestHandler):
             elif (m := re.fullmatch(r"/api/playlists/(\d+)", path)):
                 self._send(playlists_db.playlist_items(int(m.group(1))))
             elif path.startswith("/api/videos/intro"):
-                # ★ q 在上面已经解析好了（path 里不含 query，别再拿 path 去 parse）
-                self._send(services.video_intro((q.get("bvid") or [""])[0], int((q.get("page") or ["0"])[0])))
+                q = urllib.parse.parse_qs(parsed.query)
+                bvid_val = (q.get("bvid") or [str(body.get("bvid") or "")])[0]
+                page_val = int((q.get("page") or [body.get("page") or 0])[0])
+                self._send(services.video_intro(bvid_val, page_val))
             elif path == "/api/config/cookie":
                 self._send(services.get_cookie_detail())
             elif path == "/api/config/danmaku-settings":
@@ -180,13 +194,15 @@ class Handler(BaseHTTPRequestHandler):
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "86400")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_POST(self) -> None:
+        if not self._check_origin_allowed():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         body = self._read_json()
@@ -299,8 +315,10 @@ class Handler(BaseHTTPRequestHandler):
             elif (m := re.fullmatch(r"/api/enhance/tasks/(\d+)/cancel", path)):
                 self._send(services.cancel_enhance_task(int(m.group(1))))
             elif path.startswith("/api/videos/intro"):
-                # ★ q 在上面已经解析好了（path 里不含 query，别再拿 path 去 parse）
-                self._send(services.video_intro((q.get("bvid") or [""])[0], int((q.get("page") or ["0"])[0])))
+                q = urllib.parse.parse_qs(parsed.query)
+                bvid_val = (q.get("bvid") or [str(body.get("bvid") or "")])[0]
+                page_val = int((q.get("page") or [body.get("page") or 0])[0])
+                self._send(services.video_intro(bvid_val, page_val))
             elif path == "/api/config/cookie":
                 self._send(services.set_cookie(str(body.get("cookie", ""))))
             elif path == "/api/config/cookie/import":
@@ -334,6 +352,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error(500, str(e))
 
     def do_DELETE(self) -> None:
+        if not self._check_origin_allowed():
+            return
         parsed = urllib.parse.urlparse(self.path)   # ★ 需要 query 部分（?page=N）
         path = parsed.path
         try:
@@ -507,6 +527,7 @@ def main() -> None:
     services.mark_stale_running_tasks()   # 清掉上一进程异常退出留下的"假 running"下载任务
     free_port(args.port)   # 自愈：先清掉残留旧后端，再绑定，避免连到旧代码
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.daemon_threads = True
     logger.info("后端已启动: http://%s:%d", args.host, args.port)
     try:
         server.serve_forever()

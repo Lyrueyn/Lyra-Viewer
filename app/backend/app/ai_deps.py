@@ -633,7 +633,7 @@ def _install_worker() -> None:
 
         # ② torch（不打包，体积最大；flit_core<4 是 py3.10 上的安装前置，实测必须）
         _set_stage("torch", 5)
-        _pip_install(["\"flit_core<4\""], on_line=_pip_progress_line)
+        _pip_install(["flit_core<4"], on_line=_pip_progress_line)
         # 已有 torch 但"GPU 机器上却是 CPU 版"→ 强制重装成 CUDA 版（否则功能能跑但慢得没法用）
         need_torch = True
         try:

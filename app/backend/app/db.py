@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import sqlite3
 from pathlib import Path
 
@@ -126,21 +127,40 @@ CREATE TABLE IF NOT EXISTS comment_progress (
 """
 
 
-def get_conn() -> sqlite3.Connection:
+@contextmanager
+def get_conn():
+    """上下文管理器：开启外键级联，退出时自动提交/回滚并真正关闭连接，杜绝连接泄漏。"""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
-    # WAL 模式：允许读写并发（弹幕刷新与评论后台线程同时写库时不互相阻塞）
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA synchronous=NORMAL")
     except Exception:
         pass
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def init_db() -> None:
-    """建表（幂等，可重复调用）+ 轻量迁移（旧库补新列/索引）"""
+    """建表（幂等，可重复调用）+ WAL 初始化 + 轻量迁移（旧库补新列/索引）"""
     with get_conn() as conn:
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        except Exception:
+            pass
         conn.executescript(SCHEMA)
         _migrate(conn)
 
@@ -157,6 +177,11 @@ def _migrate(conn) -> None:
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_danmaku_dm "
         "ON danmaku(video_id, dm_id) WHERE dm_id IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_vid_root ON comments(video_id, root, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_vid_top ON comments(video_id, reply_to, like_count DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enhance_media ON enhance_tasks(media_type, media_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enhance_parent ON enhance_tasks(parent_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_dl_url_status ON download_tasks(url, status)")
     # ★ 2026-10-14：seg.so 抓弹幕不带 id（dm_id 为空）→ 上面那条索引约束不到，
     #   每次重新下载/刷新都会整批追加一份（实测杜比演示片被灌 9 次：9621 行 / 去重仅 1066 行）。
     #   升级为**全量内容唯一索引**：不管有没有 dm_id，同一条弹幕只存一份

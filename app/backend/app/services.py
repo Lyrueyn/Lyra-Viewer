@@ -692,6 +692,8 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
                     logger.warning("%s（%s）", warn, url)
                     with get_conn() as c:
                         c.execute("UPDATE download_tasks SET error=? WHERE id=?", (warn, task_id))
+            except _DownloadCancelled:
+                raise
             except Exception as e:
                 logger.warning("零依赖下载失败，改用 yt-dlp: %s", e)
                 path = _download_via_ytdlp(url, format_sel, progress, qn)
@@ -880,7 +882,16 @@ def _download_playlist_entries(task_id: int, entries: list, pl_name: str,
             item_fmt = str(e.get("format_sel") or DEFAULT_FORMAT)
             try:
                 info_out: dict = {}
-                path = _download_via_ytdlp(e["url"], item_fmt, lambda p: None, info_out=info_out)
+                _last_tick = [0.0]
+                def _item_progress(p: float, _i: int = i):
+                    if cancel_ev is not None and cancel_ev.is_set():
+                        raise _DownloadCancelled()
+                    now = time.time()
+                    if now - _last_tick[0] >= 2.0:
+                        _last_tick[0] = now
+                        overall = round(((_i + max(0.0, min(1.0, float(p or 0.0)))) / total) * 100.0, 1)
+                        set_status("running", prog=overall)
+                path = _download_via_ytdlp(e["url"], item_fmt, _item_progress, info_out=info_out)
                 title = str(info_out.get("title") or "") or e.get("title") or path.stem
                 height = int(info_out.get("height") or 0)
                 quality = "{}P".format(height) if height > 0 else ""
@@ -914,6 +925,8 @@ def _download_playlist_entries(task_id: int, entries: list, pl_name: str,
     except Exception as e:
         logger.warning("播放列表下载失败: %s", e)
         set_status("failed", str(e)[:300])
+    finally:
+        _clear_cancel_event(task_id)
 
 
 def _run_collection_download(task_id: int, url: str, format_sel: str,
@@ -1251,7 +1264,7 @@ def save_bilibili_subtitles(video_id: int) -> dict:
     """
     import time as _time
     with get_conn() as c:
-        row = c.execute("SELECT id, bvid, local_path FROM videos WHERE id=?", (video_id,)).fetchone()
+        row = c.execute("SELECT id, bvid, page, local_path FROM videos WHERE id=?", (video_id,)).fetchone()
     if not row or not row["bvid"]:
         return {"ok": False, "error": "不是 B 站视频"}
     path = Path(row["local_path"] or "")
@@ -1261,7 +1274,13 @@ def save_bilibili_subtitles(video_id: int) -> dict:
         bilibili.set_login_cookie(get_cookie())   # ★ 没 Cookie 时 /x/player/v2 不返回字幕列表
         info = bilibili.get_video_info(row["bvid"])
         aid = info.get("aid") or 0
+        page_num = int(row["page"] or 0)
         cid = info.get("cid") or 0
+        if page_num > 0:
+            for pg in info.get("pages") or []:
+                if int(pg.get("page") or 0) == page_num and pg.get("cid"):
+                    cid = int(pg["cid"])
+                    break
         duration = int(info.get("duration") or 0)
         if not cid:
             return {"ok": False, "error": "拿不到 cid"}
@@ -1360,7 +1379,7 @@ def save_bilibili_subtitles(video_id: int) -> dict:
                 _bak = DATA_DIR / "subtitle_backup" / time.strftime("%Y%m%d_%H%M%S")
                 _moved = []
                 for _f in path.parent.iterdir():
-                    if not _f.is_file() or not _f.name.startswith(path.stem):
+                    if not _f.is_file() or not _f.name.startswith(path.stem + "."):
                         continue
                     if _f.suffix.lower() not in (".srt", ".vtt", ".ass", ".ssa"):
                         continue
@@ -1516,7 +1535,7 @@ def _save_cover_generic(pic_url: str, key: str = "") -> str:
     try:
         import hashlib
         import urllib.request as _ur
-        base = pic_url.split("@")[0]
+        base = pic_url.strip()
         if base.startswith("//"):
             base = "https:" + base
         req = _ur.Request(base, headers={
@@ -1530,7 +1549,7 @@ def _save_cover_generic(pic_url: str, key: str = "") -> str:
         h = hashlib.sha1((key or base).encode("utf-8", "ignore")).hexdigest()[:16]
         COVER_DIR.mkdir(parents=True, exist_ok=True)
         dst = COVER_DIR / ("local_" + h + ".jpg")
-        tmp = dst.with_suffix(".tmp")
+        tmp = dst.with_suffix(".tmp.{}.{}".format(os.getpid(), threading.get_ident()))
         tmp.write_bytes(data)
         tmp.replace(dst)
         logger.info("封面已保存（非B站）%s（%d 字节）", dst.name, len(data))
@@ -1558,7 +1577,7 @@ def _save_cover(bvid: str, page: int, pic_url: str) -> str:
                 continue
             COVER_DIR.mkdir(parents=True, exist_ok=True)
             dst = _cover_path_for(bvid)
-            tmp = dst.with_suffix(".tmp")
+            tmp = dst.with_suffix(".tmp.{}.{}".format(os.getpid(), threading.get_ident()))
             tmp.write_bytes(data)
             tmp.replace(dst)
             logger.info("封面已保存 %s（%d 字节）", dst.name, len(data))
@@ -1786,29 +1805,30 @@ def _start_comment_fetch(video_id: int, bvid: str) -> None:
     try:
         comments = bilibili.fetch_all_comments(bvid, max_pages=500, on_page=on_page,
                                                since_ts=since_ts)
-        # 顶层抓完后抓楼中楼（按 reply_count 翻页补齐，50 页安全上限）
+        # 顶层抓完后抓楼中楼（不跨越网络请求长持 SQLite 写锁，每页独立短事务提交）
         sub_fetched = 0
-        with get_conn() as c:
-            for cm in comments:
-                if not (cm.get("rpid") and cm.get("reply_count", 0) > 0):
-                    continue
+        for cm in comments:
+            if not (cm.get("rpid") and cm.get("reply_count", 0) > 0):
+                continue
+            with get_conn() as c:
                 got = c.execute(
                     "SELECT COUNT(*) FROM comments WHERE video_id=? AND root=?",
                     (video_id, cm["rpid"]),
                 ).fetchone()[0]
-                if got >= cm["reply_count"]:
-                    continue
-                repeat_pages = 0
-                for pn in range(1, 51):
-                    if cm["reply_count"] <= got:
-                        break
-                    try:
-                        replies = bilibili.fetch_comment_replies(bvid, cm["rpid"], page=pn, page_size=20)
-                    except Exception:
-                        break
-                    if not replies:
-                        break
-                    page_new = 0
+            if got >= cm["reply_count"]:
+                continue
+            repeat_pages = 0
+            for pn in range(1, 51):
+                if cm["reply_count"] <= got:
+                    break
+                try:
+                    replies = bilibili.fetch_comment_replies(bvid, cm["rpid"], page=pn, page_size=20)
+                except Exception:
+                    break
+                if not replies:
+                    break
+                page_new = 0
+                with get_conn() as c:
                     for rp in replies:
                         cur = c.execute(
                             "INSERT OR IGNORE INTO comments "
@@ -1821,13 +1841,13 @@ def _start_comment_fetch(video_id: int, bvid: str) -> None:
                             got += 1
                             page_new += 1
                             sub_fetched += 1
-                    # 深翻页返回重复数据：连续 3 页无新增即停
-                    if page_new == 0:
-                        repeat_pages += 1
-                        if repeat_pages >= 3:
-                            break
-                    else:
-                        repeat_pages = 0
+                # 深翻页返回重复数据：连续 3 页无新增即停
+                if page_new == 0:
+                    repeat_pages += 1
+                    if repeat_pages >= 3:
+                        break
+                else:
+                    repeat_pages = 0
         state["fetched"] += sub_fetched
         # 记录增量进度：抓到的最大评论时间戳（下次只抓更新的）
         if max_ts > since_ts:
@@ -1914,8 +1934,9 @@ def list_videos() -> dict:
         pass
 
     out = []
+    healed_covers: list[tuple[str, int]] = []
     for key, items in groups.items():
-        items.sort(key=lambda v: _QUALITY_RANK.get(v.get("quality", ""), 0), reverse=True)
+        items.sort(key=lambda v: _quality_level(v.get("quality", "")), reverse=True)
         main = dict(items[0])  # 用最高画质作主条
         # 来源标记：有 bvid = B站视频，否则 = 本地导入
         main["source"] = "bilibili" if main.get("bvid") else "local"
@@ -1926,10 +1947,37 @@ def list_videos() -> dict:
             {"id": v["id"], "quality": v["quality"], "local_path": v["local_path"]}
             for v in items
         ]
-        # 封面：文件不存在就当没有（前端据此显示占位色块）；顺手在后台给老记录补封面
+        # 封面自愈：旧盘符绝对路径失效时，自动在当前 COVER_DIR 按文件名或 <bvid>.jpg 找回并写回数据库
         cp = main.get("cover_path") or ""
-        main["cover_path"] = cp if (cp and Path(cp).exists()) else ""
+        resolved_cp = ""
+        if cp and Path(cp).exists():
+            resolved_cp = cp
+        else:
+            cands = []
+            if cp:
+                cands.append(COVER_DIR / Path(cp).name)
+            bv = (main.get("bvid") or "").strip()
+            if bv:
+                cands.append(_cover_path_for(bv))
+            for cand in cands:
+                try:
+                    if cand.exists() and cand.stat().st_size >= 512:
+                        resolved_cp = str(cand)
+                        break
+                except Exception:
+                    pass
+            if resolved_cp:
+                for it in items:
+                    healed_covers.append((resolved_cp, int(it["id"])))
+        main["cover_path"] = resolved_cp
         out.append(main)
+    if healed_covers:
+        try:
+            with get_conn() as c:
+                c.executemany("UPDATE videos SET cover_path=? WHERE id=?", healed_covers)
+            logger.info("封面路径已自动迁移自愈：%d 条记录", len(healed_covers))
+        except Exception:
+            pass
     # ★ 按手动顺序排列：有记录的在前面按 pos；没记录的保持原有顺序排在后面
     if _order:
         _idx = {id(v): i for i, v in enumerate(out)}
@@ -2123,27 +2171,27 @@ def video_comments(vid: int, page: int = 1) -> dict:
             "ORDER BY like_count DESC LIMIT ? OFFSET ?",
             (vid, page_size, (page - 1) * page_size),
         ).fetchall()
-    if rows:
-        # 每条顶层评论附预览子评论（最多 2 条，按时间正序；嵌套回复也归到本楼）
-        out = []
-        for top in rows:
-            item = dict(top)
-            subs = c.execute(
-                "SELECT user_name, content, like_count, created_at FROM comments "
-                "WHERE video_id=? AND root=? ORDER BY created_at ASC LIMIT 2",
-                (vid, top["rpid"]),
-            ).fetchall()
-            item["replies"] = [dict(s) for s in subs]
-            out.append(item)
-        # 总数 = 顶层 + 全部子评论（评论页括号计数用）
-        total = c.execute(
-            "SELECT COUNT(*) FROM comments WHERE video_id=?", (vid,)
-        ).fetchone()[0]
-        top_total = c.execute(
-            "SELECT COUNT(*) FROM comments WHERE video_id=? AND reply_to IS NULL", (vid,)
-        ).fetchone()[0]
-        return {"comments": out, "total": total, "top_total": top_total,
-                "page": page, "page_size": page_size, "cached": True}
+        if rows:
+            # 每条顶层评论附预览子评论（最多 2 条，按时间正序；嵌套回复也归到本楼）
+            out = []
+            for top in rows:
+                item = dict(top)
+                subs = c.execute(
+                    "SELECT user_name, content, like_count, created_at FROM comments "
+                    "WHERE video_id=? AND root=? ORDER BY created_at ASC LIMIT 2",
+                    (vid, top["rpid"]),
+                ).fetchall()
+                item["replies"] = [dict(s) for s in subs]
+                out.append(item)
+            # 总数 = 顶层 + 全部子评论（评论页括号计数用）
+            total = c.execute(
+                "SELECT COUNT(*) FROM comments WHERE video_id=?", (vid,)
+            ).fetchone()[0]
+            top_total = c.execute(
+                "SELECT COUNT(*) FROM comments WHERE video_id=? AND reply_to IS NULL", (vid,)
+            ).fetchone()[0]
+            return {"comments": out, "total": total, "top_total": top_total,
+                    "page": page, "page_size": page_size, "cached": True}
 
     if not row or not row["bvid"]:
         raise ValueError("视频不存在或无 BV 号")
@@ -2292,22 +2340,29 @@ def refresh_video(video_id: int) -> dict:
     旧版无 id 数据会被清理后由全量抓取补齐（带 dm_id/rpid，之后增量生效）。
     """
     with get_conn() as c:
-        row = c.execute("SELECT bvid FROM videos WHERE id=?", (video_id,)).fetchone()
+        row = c.execute("SELECT bvid, page FROM videos WHERE id=?", (video_id,)).fetchone()
     if not row or not row["bvid"]:
         raise ValueError("视频不存在或无 BV 号")
     bvid = row["bvid"]
+    page_num = int(row["page"] or 0)
 
-    # ---- 弹幕（历史接口全量 + 实时补缺，断点续传：每天抓完立即入库+记进度）----
+    # ---- 弹幕（历史接口全量 + 实时补缺，每天抓完独立短事务提交，绝不跨越网络长持写锁）----
     bilibili.set_login_cookie(get_cookie())
     info = bilibili.get_video_info(bvid)
     cid = info["cid"]
+    if page_num > 0:
+        for pg in info.get("pages") or []:
+            if int(pg.get("page") or 0) == page_num and pg.get("cid"):
+                cid = int(pg["cid"])
+                break
     _, fetched, known = _get_danmaku_progress(video_id)
     added_dm = 0
     day_count = 0
     with get_conn() as c:
         # 清理旧版无 id 的记录（避免与带 id 的新数据重复）
         c.execute("DELETE FROM danmaku WHERE video_id=? AND dm_id IS NULL", (video_id,))
-        for date, elems in bilibili.fetch_all_danmaku_incremental(cid, fetched, known):
+    for date, elems in bilibili.fetch_all_danmaku_incremental(cid, fetched, known):
+        with get_conn() as c:
             for d in elems:
                 cur = c.execute(
                     "INSERT OR IGNORE INTO danmaku (video_id, dm_id, time, mode, size, color, text) "
@@ -2319,9 +2374,9 @@ def refresh_video(video_id: int) -> dict:
                 fetched.add(date)
                 day_count += 1
                 if date not in known:
-                    known.append(date)   # 新日期并入缓存（下次增量能识别）
-                # 每天抓完立即记进度（复用外层连接，避免嵌套写锁）
+                    known.append(date)
                 _save_danmaku_progress(video_id, cid, fetched, known, conn=c)
+    with get_conn() as c:
         total_dm = c.execute(
             "SELECT COUNT(*) FROM danmaku WHERE video_id=?", (video_id,)
         ).fetchone()[0]
@@ -2767,9 +2822,9 @@ def _apply_audio_nodes(src: Path, dst: Path, nodes: list, device: str, progress,
             except _EnhanceCancelled:
                 raise
             except Exception as e:
-                raise _NodeFailed(i + 1, node, e) from e
+                raise _NodeFailed(i + 1, node_key, e) from e
             if not out.exists():
-                raise _NodeFailed(i + 1, node, RuntimeError("增强器没有产出文件"))
+                raise _NodeFailed(i + 1, node_key, RuntimeError("增强器没有产出文件"))
             r_out, c_out = _probe_audio_stream(out)
             is_last = (i == len(nodes) - 1)
             if (not is_last) or is_video:
@@ -2783,7 +2838,7 @@ def _apply_audio_nodes(src: Path, dst: Path, nodes: list, device: str, progress,
                 cmd += [str(norm)]
                 r = subprocess.run(cmd, capture_output=True, text=True)
                 if r.returncode != 0 or not norm.exists():
-                    raise _NodeFailed(i + 1, node, RuntimeError("规范化无损 wav 失败：" + _ffmpeg_tail(r.stderr)))
+                    raise _NodeFailed(i + 1, node_key, RuntimeError("规范化无损 wav 失败：" + _ffmpeg_tail(r.stderr)))
                 logger.info("链·节点 %d/%d（%s）完成 → 无损交接 %s（pcm_s32le %dHz/%dch, %.2f MB）%s",
                             i + 1, len(nodes), _ENHANCER_NAMES.get(node_key, node_key), norm.name,
                             r_out, c_out, norm.stat().st_size / 1e6,

@@ -270,7 +270,23 @@ public sealed partial class VideoWindow : Window
             (int pw, int ph) = ApplyRenderScale();
             DshNative.DshEngine_Resize(pw, ph);
         };
-        this.Closed += (s, e) => { StopRenderLoop(); _seekTimer?.Stop(); _renderWatchdog?.Stop(); ResetDanmakuState(); DshNative.DshEngine_Shutdown(); };   // 关窗前清掉弹幕引擎（g_dm 是 DLL 全局，不清会残留到下次开窗）
+        this.Closed += (s, e) =>
+        {
+            StopRenderLoop();
+            try { _seekTimer?.Stop(); } catch { }
+            try { _renderWatchdog?.Stop(); } catch { }
+            try { _gpuDeadTimer?.Stop(); } catch { }
+            try { _barTimer?.Stop(); } catch { }
+            try { _depsPollTimer?.Stop(); } catch { }
+            try { _aiSubTimer?.Stop(); } catch { }
+            try { _subTimer?.Stop(); } catch { }
+            try { _dmSaveTimer?.Stop(); } catch { }
+            try { _volSaveTimer?.Stop(); } catch { }
+            try { _speedSaveTimer?.Stop(); } catch { }
+            try { _chainWindow?.Close(); } catch { }
+            ResetDanmakuState();
+            DshNative.DshEngine_Shutdown();
+        };
         this.Activated += (_, _) => { RootGrid.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); };   // 激活即聚焦根，空格键才能收到
         InitBarAutoHide();
         InitGpuDeadWatch();   // ★ 白屏可读化：每 1 秒轮询 DshEngine_GpuDead()，判死就弹提示条 + 置灰控制条
@@ -1706,8 +1722,8 @@ public sealed partial class VideoWindow : Window
         ChainMsg.Text = $"正在提交：节点1 → {string.Join(" → ", _chainNodes.Select(x => x.Label))} …";
         try
         {
-            string resp = await Backend.SubmitEnhanceChainAsync(_enhanceMediaId, "video", _enhanceSourcePath, keys, "cuda");
-            DmLog($"增强链: submit_chain media={_enhanceMediaId} enhancers=[{string.Join(",", keys)}] → {resp}");
+            string resp = await Backend.SubmitEnhanceChainAsync(submitMediaId, "video", submitPath, keys, "cuda");
+            DmLog($"增强链: submit_chain media={submitMediaId} enhancers=[{string.Join(",", keys)}] → {resp}");
             int tid = 0; string chainName = "";
             try
             {
@@ -3981,7 +3997,7 @@ public sealed partial class VideoWindow : Window
             // AI 字幕关闭时，不把 .ai.srt 当成普通字幕自动加载
             cands = cands.Where(p => !Path.GetFileName(p).ToLowerInvariant().Contains(".ai.")).ToList();
             if (cands.Count == 0) { LoadSubtitleFile(""); return; }
-            string best = cands.OrderBy(p => SubtitleScore(p)).First();
+            string best = cands.OrderByDescending(p => SubtitleScore(p)).First();
             RefreshSubFiles(cands, best);
             LoadSubtitleFile(best);
         }

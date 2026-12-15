@@ -77,6 +77,8 @@ public static class Backend
         }
         _port = port;
         BaseUrl = "http://127.0.0.1:" + port;
+        try { _http?.Dispose(); } catch { }
+        try { _longHttp?.Dispose(); } catch { }
         _http = null; _longHttp = null;   // 让 HttpClient 用新端口重建
         if (port != 8765) System.Diagnostics.Debug.WriteLine("[Backend] 8765 被占用，改用端口 " + port);
 
@@ -99,7 +101,8 @@ public static class Backend
 
     public static void Stop()
     {
-        try { if (_proc != null && !_proc.HasExited) _proc.Kill(); } catch { }
+        try { if (_proc != null && !_proc.HasExited) _proc.Kill(entireProcessTree: true); } catch { }
+        try { _proc?.Dispose(); } catch { }
         _proc = null;
     }
 
@@ -346,18 +349,20 @@ public static class Backend
 
     public static async Task<JsonElement> TasksAsync()
     {
-        var r = await Http.GetAsync("/api/download/tasks");
+        using var r = await Http.GetAsync("/api/download/tasks");
         if (!r.IsSuccessStatusCode) return default;
         var s = await r.Content.ReadAsStringAsync();
-        return JsonDocument.Parse(s).RootElement;
+        using var doc = JsonDocument.Parse(s);
+        return doc.RootElement.Clone();
     }
 
     public static async Task<JsonElement> VideosAsync()
     {
-        var r = await Http.GetAsync("/api/videos");
+        using var r = await Http.GetAsync("/api/videos");
         if (!r.IsSuccessStatusCode) return default;
         var s = await r.Content.ReadAsStringAsync();
-        return JsonDocument.Parse(s).RootElement;
+        using var doc = JsonDocument.Parse(s);
+        return doc.RootElement.Clone();
     }
 
     // 通用 GET（返回 JSON 元素）
@@ -372,7 +377,7 @@ public static class Backend
     public static async Task PostAsync(string path, object body)
     {
         using var payload = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
-        var r = await Http.PostAsync(path, payload);
+        using var r = await Http.PostAsync(path, payload);
         r.EnsureSuccessStatusCode();
     }
 
@@ -389,7 +394,8 @@ public static class Backend
     // 返回后端 JSON（含 danmaku_added / danmaku_total / comments_fetching）。
     public static async Task<string> RefreshVideoAsync(int id)
     {
-        using var r = await LongHttp.PostAsJsonAsync($"/api/videos/{id}/refresh", new { });
+        using var payload = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        using var r = await LongHttp.PostAsync($"/api/videos/{id}/refresh", payload);
         string s = await r.Content.ReadAsStringAsync();
         if (!r.IsSuccessStatusCode) throw new HttpRequestException($"refresh video {id} 失败: {(int)r.StatusCode} {s}");
         return s;
@@ -397,30 +403,39 @@ public static class Backend
 
     // ---- 播放器本地设置（data/player_settings.json）----
     // 只存与后端无关的界面/播放器偏好：HDR 输出方式、弹幕设置（不透明度/显示区域/同屏上限）。
-    // ★ 一律"读-改-写"整份 JSON 合并，不能像以前那样整文件覆盖（否则存 HDR 会把弹幕设置清掉）。
+    // ★ 线程安全 + 原子替换写入，防止并发或多进程写坏 JSON。
+    private static readonly object _settingsLock = new();
     private static string SettingsFile() => Path.Combine(FindRoot(), "data", "player_settings.json");
 
     private static JsonObject ReadSettingsObj()
     {
-        try
+        lock (_settingsLock)
         {
-            string p = SettingsFile();
-            if (!File.Exists(p)) return new JsonObject();
-            return JsonNode.Parse(File.ReadAllText(p))?.AsObject() ?? new JsonObject();
+            try
+            {
+                string p = SettingsFile();
+                if (!File.Exists(p)) return new JsonObject();
+                return JsonNode.Parse(File.ReadAllText(p))?.AsObject() ?? new JsonObject();
+            }
+            catch { return new JsonObject(); }
         }
-        catch { return new JsonObject(); }
     }
 
     private static void WriteSettingsObj(JsonObject o)
     {
-        try
+        lock (_settingsLock)
         {
-            string p = SettingsFile();
-            string? dir = Path.GetDirectoryName(p);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(p, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            try
+            {
+                string p = SettingsFile();
+                string? dir = Path.GetDirectoryName(p);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string tmp = p + $".tmp.{Environment.ProcessId}";
+                File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                File.Move(tmp, p, overwrite: true);
+            }
+            catch { }
         }
-        catch { }
     }
 
     public static bool LoadHdrPassthrough()

@@ -147,7 +147,7 @@ namespace WinUIGui
         {
             try
             {
-                using var device = CanvasDevice.GetSharedDevice();
+                var device = CanvasDevice.GetSharedDevice();
                 using var target = new CanvasRenderTarget(device, 480, 680, 96);
                 using (var ds = target.CreateDrawingSession())
                 {

@@ -425,11 +425,11 @@ def _seg_get(seg, key: str, default=0):
 
 
 def _fmt_ts(sec: float) -> str:
-    sec = max(0.0, float(sec))
-    h = int(sec // 3600)
-    m = int((sec % 3600) // 60)
-    s = sec % 60
-    return "%02d:%02d:%06.3f" % (h, m, s)
+    ms = max(0, int(round(float(sec) * 1000)))
+    s, rem_ms = divmod(ms, 1000)
+    m, rem_s = divmod(s, 60)
+    h, rem_m = divmod(m, 60)
+    return "%02d:%02d:%02d,%03d" % (h, rem_m, rem_s, rem_ms)
 
 
 def _probe_duration(path: Path) -> float:
