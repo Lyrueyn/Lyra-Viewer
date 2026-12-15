@@ -14,18 +14,20 @@ using Windows.UI.ViewManagement;
 namespace WinUIGui;
 
 /// <summary>
-/// 琉璃星镜 v2.10 · 立体光影与零溢出 GPU 合成动效引擎（纯 WinUI 3 Composition API）。
+/// 璃鸢镜 v3.5 · 「天穹虹璃 · Celestial Prism Couture」高华丽 GPU 合成动效引擎（纯 WinUI 3 Composition API）。
 /// 特性：
-/// - 精确圆角几何裁剪（CompositionGeometricClip）：封面放大永不溢出圆角边框
-/// - 真实 GPU 悬停投影与立体抬升（Spring + DropShadow）
-/// - 卡片操作按钮与中心播放徽章同步弹性淡入
+/// - 精确 GPU 圆角几何裁剪（CompositionGeometricClip）：封面 1.07x 缩放与全息扫光严丝合缝零溢出
+/// - 彩色宝石环境光弥散投影（DropShadow 悬停切换为炫彩极光青紫辉光 + 深度扩散）
+/// - 卡片悬停全息流光横扫 + 双环水晶播放球徽弹性浮现与呼吸脉冲
+/// - 双层反向旋转星轨天球仪 + 闪烁星芒粒子群 + 多层极光丝带慢漂
+/// - 悬浮液态琉璃播放控制舱丝滑滑入/收起 + 弹性滑轨指示器 + 按钮流光横扫
 /// - 自动尊重系统“显示动画”无障碍开关
 /// </summary>
 internal static class MotionHelper
 {
     private static readonly UISettings UiSettings = new();
     private static readonly LinearGradientBrush HoverPrismBorderBrush = CreateHoverPrismBrush();
-    private static readonly SolidColorBrush DefaultCardBorderBrush = new(Color.FromArgb(0x52, 0x8A, 0xE2, 0xFF));
+    private static readonly LinearGradientBrush DefaultCardBorderBrush = CreateIdlePrismBrush();
     private static readonly ConditionalWeakTable<FrameworkElement, ClipState> ClipTable = new();
     private static readonly ConditionalWeakTable<FrameworkElement, ShadowState> ShadowTable = new();
 
@@ -48,6 +50,7 @@ internal static class MotionHelper
         public bool Hooked;
     }
 
+    /// <summary>悬停高能全息虹彩折射描边（极光青 → 冰晶紫 → 樱花玫 → 晨曦金）。</summary>
     private static LinearGradientBrush CreateHoverPrismBrush()
     {
         var b = new LinearGradientBrush
@@ -55,15 +58,27 @@ internal static class MotionHelper
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(1, 1),
         };
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0x86, 0xF2, 0xFF), Offset = 0.0 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xEE, 0x9C, 0xAA, 0xFF), Offset = 0.52 });
-        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xF2, 0x96, 0xFF), Offset = 1.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0x62, 0xF8, 0xFF), Offset = 0.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xB8, 0x98, 0xFF), Offset = 0.36 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0x86, 0xD8), Offset = 0.72 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0xDC, 0x8C), Offset = 1.0 });
         return b;
     }
 
-    /// <summary>
-    /// 给封面外框挂上精确的 GPU 圆角几何裁剪（跟随尺寸变化），彻底杜绝封面放大时冲出边框。
-    /// </summary>
+    private static LinearGradientBrush CreateIdlePrismBrush()
+    {
+        var b = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(1, 1),
+        };
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x88, 0x86, 0xEC, 0xFF), Offset = 0.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x4E, 0xC2, 0xA6, 0xFF), Offset = 0.50 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x6E, 0xFF, 0x9A, 0xDC), Offset = 1.0 });
+        return b;
+    }
+
+    /// <summary>精确 GPU 圆角几何裁剪（自动跟随尺寸变化），杜绝缩放与扫光溢出。</summary>
     public static void EnsureRoundedClip(FrameworkElement? clipHost, float cornerRadius)
     {
         if (clipHost == null) return;
@@ -102,7 +117,7 @@ internal static class MotionHelper
     }
 
     /// <summary>
-    /// 给卡片或悬浮壳层挂上真实的 GPU DropShadow（悬停时可动态扩散、染色，拉出真实 Z 轴纵深）。
+    /// 彩色宝石环境光 GPU DropShadow：静置带深蓝紫柔影，悬停瞬间绽放极光青紫彩色辉光！
     /// </summary>
     public static void EnsureCardShadow(FrameworkElement? shadowHost, bool hovered = false)
     {
@@ -115,10 +130,10 @@ internal static class MotionHelper
                 var hostVisual = ElementCompositionPreview.GetElementVisual(shadowHost);
                 var comp = hostVisual.Compositor;
                 var shadow = comp.CreateDropShadow();
-                shadow.Color = Color.FromArgb(0xAA, 0x02, 0x07, 0x16);
-                shadow.BlurRadius = 18f;
-                shadow.Offset = new Vector3(0f, 7f, 0f);
-                shadow.Opacity = 0.65f;
+                shadow.Color = Color.FromArgb(0xC2, 0x06, 0x0D, 0x28);
+                shadow.BlurRadius = 24f;
+                shadow.Offset = new Vector3(0f, 8f, 0f);
+                shadow.Opacity = 0.72f;
 
                 var sprite = comp.CreateSpriteVisual();
                 sprite.Shadow = shadow;
@@ -154,37 +169,70 @@ internal static class MotionHelper
     {
         if (state.Shadow == null) return;
         var shadow = state.Shadow;
+        var targetColor = hovered
+            ? Color.FromArgb(0xDF, 0x38, 0x7A, 0xFF)
+            : Color.FromArgb(0xC2, 0x06, 0x0D, 0x28);
         if (!AnimationsEnabled)
         {
-            shadow.BlurRadius = hovered ? 32f : 18f;
-            shadow.Offset = hovered ? new Vector3(0f, 12f, 0f) : new Vector3(0f, 7f, 0f);
-            shadow.Opacity = hovered ? 0.92f : 0.62f;
-            shadow.Color = hovered ? Color.FromArgb(0xB8, 0x18, 0x4E, 0x90) : Color.FromArgb(0xAA, 0x02, 0x07, 0x16);
+            shadow.BlurRadius = hovered ? 44f : 24f;
+            shadow.Offset = hovered ? new Vector3(0f, 16f, 0f) : new Vector3(0f, 8f, 0f);
+            shadow.Opacity = hovered ? 0.96f : 0.72f;
+            shadow.Color = targetColor;
             return;
         }
         var comp = shadow.Compositor;
         var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
-        var dur = TimeSpan.FromMilliseconds(220);
+        var dur = TimeSpan.FromMilliseconds(240);
 
         var blur = comp.CreateScalarKeyFrameAnimation();
-        blur.InsertKeyFrame(1f, hovered ? 32f : 18f, ease);
+        blur.InsertKeyFrame(1f, hovered ? 44f : 24f, ease);
         blur.Duration = dur;
 
         var offset = comp.CreateVector3KeyFrameAnimation();
-        offset.InsertKeyFrame(1f, hovered ? new Vector3(0f, 12f, 0f) : new Vector3(0f, 7f, 0f), ease);
+        offset.InsertKeyFrame(1f, hovered ? new Vector3(0f, 16f, 0f) : new Vector3(0f, 8f, 0f), ease);
         offset.Duration = dur;
 
         var op = comp.CreateScalarKeyFrameAnimation();
-        op.InsertKeyFrame(1f, hovered ? 0.92f : 0.62f, ease);
+        op.InsertKeyFrame(1f, hovered ? 0.96f : 0.72f, ease);
         op.Duration = dur;
 
-        shadow.Color = hovered ? Color.FromArgb(0xB0, 0x14, 0x44, 0x82) : Color.FromArgb(0xAA, 0x02, 0x07, 0x16);
+        shadow.Color = targetColor;
         shadow.StartAnimation("BlurRadius", blur);
         shadow.StartAnimation("Offset", offset);
         shadow.StartAnimation("Opacity", op);
     }
 
-    /// <summary>切页过渡：平滑淡入 + 轻盈上浮 14px。</summary>
+    /// <summary>单次卡片悬停全息流光横扫（掠过整张封面，严丝合缝裁剪在圆角内）。</summary>
+    public static void TriggerHoverSheen(FrameworkElement? sheen, float startX = -190f, float endX = 340f)
+    {
+        if (sheen == null || !AnimationsEnabled) return;
+        try
+        {
+            sheen.Opacity = 1;
+            ElementCompositionPreview.SetIsTranslationEnabled(sheen, true);
+            var visual = ElementCompositionPreview.GetElementVisual(sheen);
+            var comp = visual.Compositor;
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.20f, 1f), new Vector2(0.34f, 1f));
+
+            var sweep = comp.CreateVector3KeyFrameAnimation();
+            sweep.InsertKeyFrame(0f, new Vector3(startX, 0f, 0f));
+            sweep.InsertKeyFrame(1f, new Vector3(endX, 0f, 0f), ease);
+            sweep.Duration = TimeSpan.FromMilliseconds(580);
+
+            var fade = comp.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(0.20f, 0.92f, ease);
+            fade.InsertKeyFrame(0.72f, 0.65f, ease);
+            fade.InsertKeyFrame(1f, 0f);
+            fade.Duration = TimeSpan.FromMilliseconds(580);
+
+            visual.StartAnimation("Translation", sweep);
+            visual.StartAnimation("Opacity", fade);
+        }
+        catch { }
+    }
+
+    /// <summary>切页过渡：丝滑淡入 + 轻盈上浮 16px + 景深微缩落位。</summary>
     public static void AnimatePageEnter(UIElement? element)
     {
         if (element == null || !AnimationsEnabled) return;
@@ -195,23 +243,105 @@ internal static class MotionHelper
             var comp = visual.Compositor;
             var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
 
+            if (element is FrameworkElement fe && fe.ActualWidth > 0 && fe.ActualHeight > 0)
+                visual.CenterPoint = new Vector3((float)(fe.ActualWidth * 0.5), (float)(fe.ActualHeight * 0.14), 0f);
+
             var slide = comp.CreateVector3KeyFrameAnimation();
-            slide.InsertKeyFrame(0f, new Vector3(0f, 14f, 0f));
+            slide.InsertKeyFrame(0f, new Vector3(0f, 16f, 0f));
             slide.InsertKeyFrame(1f, Vector3.Zero, ease);
-            slide.Duration = TimeSpan.FromMilliseconds(240);
+            slide.Duration = TimeSpan.FromMilliseconds(280);
 
             var fade = comp.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
             fade.InsertKeyFrame(1f, 1f, ease);
-            fade.Duration = TimeSpan.FromMilliseconds(200);
+            fade.Duration = TimeSpan.FromMilliseconds(220);
+
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(0f, new Vector3(0.986f, 0.986f, 1f));
+            scale.InsertKeyFrame(1f, Vector3.One, ease);
+            scale.Duration = TimeSpan.FromMilliseconds(280);
 
             visual.StartAnimation("Translation", slide);
+            visual.StartAnimation("Opacity", fade);
+            visual.StartAnimation("Scale", scale);
+        }
+        catch { }
+    }
+
+    /// <summary>合集横幅背景切换时的电影感微缩渐显。</summary>
+    public static void AnimateBannerReveal(FrameworkElement? bannerBg, float targetOpacity = 0.48f)
+    {
+        if (bannerBg == null) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(bannerBg);
+            if (!AnimationsEnabled)
+            {
+                visual.Opacity = targetOpacity;
+                visual.Scale = Vector3.One;
+                return;
+            }
+            float cx = (float)(bannerBg.ActualWidth * 0.5);
+            float cy = (float)(bannerBg.ActualHeight * 0.5);
+            if (cx > 0 && cy > 0) visual.CenterPoint = new Vector3(cx, cy, 0f);
+            var comp = visual.Compositor;
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
+
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(0f, new Vector3(1.06f, 1.06f, 1f));
+            scale.InsertKeyFrame(1f, Vector3.One, ease);
+            scale.Duration = TimeSpan.FromMilliseconds(500);
+
+            var fade = comp.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(1f, targetOpacity, ease);
+            fade.Duration = TimeSpan.FromMilliseconds(380);
+
+            bannerBg.Opacity = 1;
+            visual.StartAnimation("Scale", scale);
             visual.StartAnimation("Opacity", fade);
         }
         catch { }
     }
 
-    /// <summary>侧栏虹彩光柱物理弹簧滑行到指定 Y 坐标。</summary>
+    /// <summary>视频窗口悬浮液态琉璃控制舱丝滑滑入/收起。</summary>
+    public static void AnimateControlBar(FrameworkElement? bar, bool show)
+    {
+        if (bar == null) return;
+        try
+        {
+            bar.IsHitTestVisible = show;
+            ElementCompositionPreview.SetIsTranslationEnabled(bar, true);
+            var visual = ElementCompositionPreview.GetElementVisual(bar);
+            bar.Opacity = 1;
+
+            if (!AnimationsEnabled)
+            {
+                visual.Opacity = show ? 1f : 0f;
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                return;
+            }
+            var comp = visual.Compositor;
+            var ease = show
+                ? comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f))
+                : comp.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(1f, 1f));
+            var dur = TimeSpan.FromMilliseconds(show ? 240 : 180);
+
+            var fade = comp.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(1f, show ? 1f : 0f, ease);
+            fade.Duration = dur;
+
+            var slide = comp.CreateVector3KeyFrameAnimation();
+            slide.InsertKeyFrame(1f, show ? Vector3.Zero : new Vector3(0f, 14f, 0f), ease);
+            slide.Duration = dur;
+
+            visual.StartAnimation("Opacity", fade);
+            visual.StartAnimation("Translation", slide);
+        }
+        catch { }
+    }
+
+    /// <summary>侧栏全息虹彩光柱物理弹簧滑行到指定 Y 坐标（带轻盈过冲弹性）。</summary>
     public static void AnimateIndicatorY(UIElement? indicator, float targetY, bool instant = false)
     {
         if (indicator == null) return;
@@ -228,14 +358,14 @@ internal static class MotionHelper
             var spring = comp.CreateSpringVector3Animation();
             spring.Target = "Translation";
             spring.FinalValue = new Vector3(0f, targetY, 0f);
-            spring.DampingRatio = 0.68f;
-            spring.Period = TimeSpan.FromMilliseconds(52);
+            spring.DampingRatio = 0.60f;
+            spring.Period = TimeSpan.FromMilliseconds(46);
             visual.StartAnimation("Translation", spring);
         }
         catch { }
     }
 
-    /// <summary>分段滑块水平弹性滑行。</summary>
+    /// <summary>分段滑块或标签底线水平弹性滑行。</summary>
     public static void AnimateSegmentX(FrameworkElement? pill, float targetX, double targetWidth, bool instant = false)
     {
         if (pill == null) return;
@@ -253,20 +383,45 @@ internal static class MotionHelper
             var spring = comp.CreateSpringVector3Animation();
             spring.Target = "Translation";
             spring.FinalValue = new Vector3(targetX, 0f, 0f);
-            spring.DampingRatio = 0.72f;
-            spring.Period = TimeSpan.FromMilliseconds(48);
+            spring.DampingRatio = 0.64f;
+            spring.Period = TimeSpan.FromMilliseconds(44);
             visual.StartAnimation("Translation", spring);
         }
         catch { }
     }
 
+    /// <summary>平滑弹簧旋转（例如抽屉箭头 0° ↔ 180°）。</summary>
+    public static void AnimateRotate(FrameworkElement? el, float angleDeg, bool instant = false)
+    {
+        if (el == null) return;
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(el);
+            float cx = (float)(el.ActualWidth > 0 ? el.ActualWidth * 0.5 : el.Width * 0.5);
+            float cy = (float)(el.ActualHeight > 0 ? el.ActualHeight * 0.5 : el.Height * 0.5);
+            if (cx > 0 && cy > 0) visual.CenterPoint = new Vector3(cx, cy, 0f);
+            if (instant || !AnimationsEnabled)
+            {
+                visual.RotationAngleInDegrees = angleDeg;
+                return;
+            }
+            var spring = visual.Compositor.CreateSpringScalarAnimation();
+            spring.Target = "RotationAngleInDegrees";
+            spring.FinalValue = angleDeg;
+            spring.DampingRatio = 0.66f;
+            spring.Period = TimeSpan.FromMilliseconds(48);
+            visual.StartAnimation("RotationAngleInDegrees", spring);
+        }
+        catch { }
+    }
+
     /// <summary>
-    /// 完整卡片悬停组合动画（零溢出）：
-    /// - 卡体优雅上浮 -5px（留足 8px 顶部缓冲区，永不裁切）
-    /// - 封面容器挂精确圆角几何裁剪，封面图平滑微放大 1.055x（严丝合缝零溢出）
-    /// - 真实 GPU 投影同步扩散抬升
-    /// - 可选中心播放圆徽弹性浮现
-    /// - 描边点亮为虹彩折射光边
+    /// 华丽液态琉璃卡片悬停组合动效（零溢出）：
+    /// - 卡体轻盈上浮 -7px（配合 12px 顶部缓冲区绝不裁切）
+    /// - 封面图精确圆角裁剪 + 1.07x 视差缩放
+    /// - 底层 GPU 彩色宝石阴影瞬间扩散绽放极光辉光
+    /// - 全息斜向扫光掠过封面 + 双环水晶播放球徽弹性浮现
+    /// - 描边点亮为极光青→冰紫→樱玫→晨金全息虹彩边
     /// </summary>
     public static void SetCardHoverState(
         FrameworkElement? card,
@@ -277,7 +432,8 @@ internal static class MotionHelper
         FrameworkElement? playBadge,
         bool hovered,
         Brush? idleBorder = null,
-        float coverClipRadius = 15f)
+        float coverClipRadius = 17f,
+        FrameworkElement? hoverSheen = null)
     {
         if (card == null) return;
         try
@@ -293,14 +449,14 @@ internal static class MotionHelper
             {
                 var lift = comp.CreateSpringVector3Animation();
                 lift.Target = "Translation";
-                lift.FinalValue = hovered ? new Vector3(0f, -5f, 0f) : Vector3.Zero;
-                lift.DampingRatio = 0.72f;
-                lift.Period = TimeSpan.FromMilliseconds(50);
+                lift.FinalValue = hovered ? new Vector3(0f, -7f, 0f) : Vector3.Zero;
+                lift.DampingRatio = 0.68f;
+                lift.Period = TimeSpan.FromMilliseconds(46);
                 visual.StartAnimation("Translation", lift);
             }
             else
             {
-                visual.Properties.InsertVector3("Translation", hovered ? new Vector3(0f, -5f, 0f) : Vector3.Zero);
+                visual.Properties.InsertVector3("Translation", hovered ? new Vector3(0f, -7f, 0f) : Vector3.Zero);
             }
 
             if (zoomTarget != null)
@@ -314,20 +470,25 @@ internal static class MotionHelper
                 {
                     var scale = comp.CreateSpringVector3Animation();
                     scale.Target = "Scale";
-                    scale.FinalValue = hovered ? new Vector3(1.055f, 1.055f, 1f) : Vector3.One;
-                    scale.DampingRatio = 0.78f;
-                    scale.Period = TimeSpan.FromMilliseconds(56);
+                    scale.FinalValue = hovered ? new Vector3(1.07f, 1.07f, 1f) : Vector3.One;
+                    scale.DampingRatio = 0.74f;
+                    scale.Period = TimeSpan.FromMilliseconds(52);
                     zVis.StartAnimation("Scale", scale);
                 }
                 else
                 {
-                    zVis.Scale = hovered ? new Vector3(1.055f, 1.055f, 1f) : Vector3.One;
+                    zVis.Scale = hovered ? new Vector3(1.07f, 1.07f, 1f) : Vector3.One;
                 }
             }
 
             if (playBadge != null)
             {
                 AnimateFadePop(playBadge, hovered);
+            }
+
+            if (hovered && hoverSheen != null)
+            {
+                TriggerHoverSheen(hoverSheen);
             }
 
             if (glowBorder != null)
@@ -344,7 +505,7 @@ internal static class MotionHelper
         SetCardHoverState(card, null, null, card, shadowHost, null, hovered, idleBorder);
     }
 
-    /// <summary>悬停浮现控件（播放圆徽、角标按钮）平滑淡入 + 弹性缩放，告别瞬间闪现。</summary>
+    /// <summary>悬停浮现控件（播放球徽、角标按钮）弹性淡入缩放。</summary>
     public static void AnimateFadePop(FrameworkElement? el, bool show)
     {
         if (el == null) return;
@@ -354,7 +515,7 @@ internal static class MotionHelper
             float cx = (float)(el.ActualWidth * 0.5);
             float cy = (float)(el.ActualHeight * 0.5);
             if (cx > 0 && cy > 0) visual.CenterPoint = new Vector3(cx, cy, 0f);
-            el.Opacity = 1; // 由 Composition Visual Opacity 统一驱动，避免双重相乘
+            el.Opacity = 1;
 
             if (!AnimationsEnabled)
             {
@@ -372,41 +533,41 @@ internal static class MotionHelper
 
             var pop = comp.CreateSpringVector3Animation();
             pop.Target = "Scale";
-            pop.FinalValue = show ? Vector3.One : new Vector3(0.82f, 0.82f, 1f);
-            pop.DampingRatio = 0.70f;
-            pop.Period = TimeSpan.FromMilliseconds(44);
+            pop.FinalValue = show ? Vector3.One : new Vector3(0.76f, 0.76f, 1f);
+            pop.DampingRatio = 0.62f;
+            pop.Period = TimeSpan.FromMilliseconds(42);
             visual.StartAnimation("Scale", pop);
         }
         catch { }
     }
 
-    /// <summary>按钮悬停微亮放大 + 按下弹性缩进回弹。</summary>
+    /// <summary>按钮微弹触感：悬停轻盈放大 + 按下弹性压缩 + 释放回弹。</summary>
     public static void AttachButtonSpring(ButtonBase? btn)
     {
         if (btn == null) return;
         btn.PointerEntered += (s, _) =>
         {
-            if (s is FrameworkElement fe) AnimateScale(fe, 1.03f, 0.72f, 44);
+            if (s is FrameworkElement fe) AnimateScale(fe, 1.045f, 0.66f, 42);
         };
         btn.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((s, _) =>
         {
-            if (s is FrameworkElement fe) AnimateScale(fe, 0.95f, 0.76f, 36);
+            if (s is FrameworkElement fe) AnimateScale(fe, 0.935f, 0.74f, 34);
         }), true);
         btn.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((s, _) =>
         {
-            if (s is FrameworkElement fe) AnimateScale(fe, 1.02f, 0.60f, 46);
+            if (s is FrameworkElement fe) AnimateScale(fe, 1.03f, 0.56f, 44);
         }), true);
         btn.PointerExited += (s, _) =>
         {
-            if (s is FrameworkElement fe) AnimateScale(fe, 1f, 0.68f, 48);
+            if (s is FrameworkElement fe) AnimateScale(fe, 1f, 0.64f, 44);
         };
         btn.PointerCaptureLost += (s, _) =>
         {
-            if (s is FrameworkElement fe) AnimateScale(fe, 1f, 0.68f, 48);
+            if (s is FrameworkElement fe) AnimateScale(fe, 1f, 0.64f, 44);
         };
     }
 
-    public static void AnimateScale(FrameworkElement fe, float targetScale, float damping = 0.72f, int periodMs = 50)
+    public static void AnimateScale(FrameworkElement fe, float targetScale, float damping = 0.68f, int periodMs = 46)
     {
         if (!AnimationsEnabled) return;
         try
@@ -425,40 +586,50 @@ internal static class MotionHelper
         catch { }
     }
 
-    /// <summary>单张卡片克制错峰入场（仅首屏前 12 张，且起始偏移收敛到 14px，不溢出不乱闪）。</summary>
+    /// <summary>首屏流光涟漪错峰入场（前 18 张卡片如晶砖般梯次落位）。</summary>
     public static void AnimateCardEntrance(UIElement? item, int index)
     {
-        if (item == null || index < 0 || index >= 12 || !AnimationsEnabled) return;
+        if (item == null || index < 0 || index >= 18 || !AnimationsEnabled) return;
         try
         {
             ElementCompositionPreview.SetIsTranslationEnabled(item, true);
             var visual = ElementCompositionPreview.GetElementVisual(item);
+            if (item is FrameworkElement fe && fe.ActualWidth > 0 && fe.ActualHeight > 0)
+                visual.CenterPoint = new Vector3((float)(fe.ActualWidth * 0.5), (float)(fe.ActualHeight * 0.5), 0f);
             var comp = visual.Compositor;
             var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
-            var delay = TimeSpan.FromMilliseconds(index * 22);
+            var delay = TimeSpan.FromMilliseconds(index * 24);
 
             var slide = comp.CreateVector3KeyFrameAnimation();
-            slide.InsertKeyFrame(0f, new Vector3(0f, 14f, 0f));
+            slide.InsertKeyFrame(0f, new Vector3(0f, 22f, 0f));
             slide.InsertKeyFrame(1f, Vector3.Zero, ease);
-            slide.Duration = TimeSpan.FromMilliseconds(260);
+            slide.Duration = TimeSpan.FromMilliseconds(320);
             slide.DelayTime = delay;
             slide.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+
+            var scale = comp.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(0f, new Vector3(0.94f, 0.94f, 1f));
+            scale.InsertKeyFrame(1f, Vector3.One, ease);
+            scale.Duration = TimeSpan.FromMilliseconds(320);
+            scale.DelayTime = delay;
+            scale.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
 
             var fade = comp.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
             fade.InsertKeyFrame(1f, 1f, ease);
-            fade.Duration = TimeSpan.FromMilliseconds(220);
+            fade.Duration = TimeSpan.FromMilliseconds(250);
             fade.DelayTime = delay;
             fade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
 
             visual.StartAnimation("Translation", slide);
+            visual.StartAnimation("Scale", scale);
             visual.StartAnimation("Opacity", fade);
         }
         catch { }
     }
 
-    /// <summary>光棱流光横扫动画（自动对父容器设圆角裁剪，保证扫光绝不溢出页头边框）。</summary>
-    public static void StartShimmerSweep(FrameworkElement? clipHost, FrameworkElement? sheen, float startX = -320f, float endX = 1680f, int seconds = 7, float cornerRadius = 20f)
+    /// <summary>全息流光横扫动画（自动对父容器挂精确圆角裁剪，绝不溢出边框）。</summary>
+    public static void StartShimmerSweep(FrameworkElement? clipHost, FrameworkElement? sheen, float startX = -340f, float endX = 1850f, int seconds = 6, float cornerRadius = 22f)
     {
         if (sheen == null || !AnimationsEnabled) return;
         try
@@ -467,20 +638,20 @@ internal static class MotionHelper
             ElementCompositionPreview.SetIsTranslationEnabled(sheen, true);
             var visual = ElementCompositionPreview.GetElementVisual(sheen);
             var comp = visual.Compositor;
-            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.25f, 0.1f), new Vector2(0.25f, 1f));
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.22f, 0.1f), new Vector2(0.25f, 1f));
 
             var sweep = comp.CreateVector3KeyFrameAnimation();
             sweep.InsertKeyFrame(0f, new Vector3(startX, 0f, 0f));
-            sweep.InsertKeyFrame(0.30f, new Vector3(endX, 0f, 0f), ease);
+            sweep.InsertKeyFrame(0.36f, new Vector3(endX, 0f, 0f), ease);
             sweep.InsertKeyFrame(1f, new Vector3(endX, 0f, 0f));
             sweep.Duration = TimeSpan.FromSeconds(seconds);
             sweep.IterationBehavior = AnimationIterationBehavior.Forever;
 
             var fade = comp.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(0.08f, 0.85f);
-            fade.InsertKeyFrame(0.24f, 0.85f);
-            fade.InsertKeyFrame(0.32f, 0f);
+            fade.InsertKeyFrame(0.08f, 0.88f);
+            fade.InsertKeyFrame(0.28f, 0.88f);
+            fade.InsertKeyFrame(0.38f, 0f);
             fade.InsertKeyFrame(1f, 0f);
             fade.Duration = TimeSpan.FromSeconds(seconds);
             fade.IterationBehavior = AnimationIterationBehavior.Forever;
@@ -491,8 +662,8 @@ internal static class MotionHelper
         catch { }
     }
 
-    /// <summary>徽章/光环柔和呼吸脉冲。</summary>
-    public static void StartGlowPulse(UIElement? glow, float minOp = 0.55f, float maxOp = 1.0f, int seconds = 4)
+    /// <summary>光环/星芒柔和呼吸脉冲。</summary>
+    public static void StartGlowPulse(UIElement? glow, float minOp = 0.50f, float maxOp = 1.0f, int seconds = 4)
     {
         if (glow == null || !AnimationsEnabled) return;
         try
@@ -511,8 +682,54 @@ internal static class MotionHelper
         catch { }
     }
 
-    /// <summary>星芒装饰环极慢自转。</summary>
-    public static void StartSlowSpin(FrameworkElement? ornament, int seconds = 32)
+    /// <summary>星芒粒子闪烁 + 轻微悬浮呼吸。</summary>
+    public static void StartStarTwinkle(FrameworkElement? star, float floatY = -8f, int seconds = 5, int delayMs = 0)
+    {
+        if (star == null || !AnimationsEnabled) return;
+        try
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(star, true);
+            var visual = ElementCompositionPreview.GetElementVisual(star);
+            float cx = (float)(star.ActualWidth > 0 ? star.ActualWidth * 0.5 : star.Width * 0.5);
+            float cy = (float)(star.ActualHeight > 0 ? star.ActualHeight * 0.5 : star.Height * 0.5);
+            if (cx > 0 && cy > 0) visual.CenterPoint = new Vector3(cx, cy, 0f);
+            var comp = visual.Compositor;
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.45f, 0.05f), new Vector2(0.55f, 0.95f));
+            var delay = TimeSpan.FromMilliseconds(delayMs);
+
+            var op = comp.CreateScalarKeyFrameAnimation();
+            op.InsertKeyFrame(0f, 0.25f);
+            op.InsertKeyFrame(0.5f, 1.0f, ease);
+            op.InsertKeyFrame(1f, 0.25f, ease);
+            op.Duration = TimeSpan.FromSeconds(seconds);
+            op.DelayTime = delay;
+            op.IterationBehavior = AnimationIterationBehavior.Forever;
+
+            var sc = comp.CreateVector3KeyFrameAnimation();
+            sc.InsertKeyFrame(0f, new Vector3(0.82f, 0.82f, 1f));
+            sc.InsertKeyFrame(0.5f, new Vector3(1.18f, 1.18f, 1f), ease);
+            sc.InsertKeyFrame(1f, new Vector3(0.82f, 0.82f, 1f), ease);
+            sc.Duration = TimeSpan.FromSeconds(seconds);
+            sc.DelayTime = delay;
+            sc.IterationBehavior = AnimationIterationBehavior.Forever;
+
+            var tr = comp.CreateVector3KeyFrameAnimation();
+            tr.InsertKeyFrame(0f, Vector3.Zero);
+            tr.InsertKeyFrame(0.5f, new Vector3(0f, floatY, 0f), ease);
+            tr.InsertKeyFrame(1f, Vector3.Zero, ease);
+            tr.Duration = TimeSpan.FromSeconds(seconds);
+            tr.DelayTime = delay;
+            tr.IterationBehavior = AnimationIterationBehavior.Forever;
+
+            visual.StartAnimation("Opacity", op);
+            visual.StartAnimation("Scale", sc);
+            visual.StartAnimation("Translation", tr);
+        }
+        catch { }
+    }
+
+    /// <summary>星轨天球仪装饰环匀速自转（支持正反转）。</summary>
+    public static void StartSlowSpin(FrameworkElement? ornament, int seconds = 28, bool reverse = false)
     {
         if (ornament == null || !AnimationsEnabled) return;
         try
@@ -525,7 +742,7 @@ internal static class MotionHelper
             var linear = comp.CreateLinearEasingFunction();
             var spin = comp.CreateScalarKeyFrameAnimation();
             spin.InsertKeyFrame(0f, 0f);
-            spin.InsertKeyFrame(1f, 360f, linear);
+            spin.InsertKeyFrame(1f, reverse ? -360f : 360f, linear);
             spin.Duration = TimeSpan.FromSeconds(seconds);
             spin.IterationBehavior = AnimationIterationBehavior.Forever;
             visual.StartAnimation("RotationAngleInDegrees", spin);
@@ -533,14 +750,43 @@ internal static class MotionHelper
         catch { }
     }
 
-    /// <summary>多层星云极光慢节奏飘逸浮动。</summary>
-    public static void StartAuroraBreathing(UIElement? orb1, UIElement? orb2, UIElement? orb3 = null, UIElement? orb4 = null)
+    /// <summary>统一宝石深靛蓝标题栏（用于视频窗、节点图、登录窗与扩展窗）。</summary>
+    public static void ApplyDarkTitleBar(Window? window)
+    {
+        if (window == null) return;
+        try
+        {
+            var bar = window.AppWindow?.TitleBar;
+            if (bar == null) return;
+            var bg = Color.FromArgb(255, 0x10, 0x1B, 0x3D);
+            var inactiveBg = Color.FromArgb(255, 0x0C, 0x14, 0x2E);
+            var fg = Color.FromArgb(255, 0xEE, 0xF7, 0xFF);
+            var inactiveFg = Color.FromArgb(255, 0x8C, 0xA8, 0xD2);
+            bar.BackgroundColor = bg;
+            bar.InactiveBackgroundColor = inactiveBg;
+            bar.ForegroundColor = fg;
+            bar.InactiveForegroundColor = inactiveFg;
+            bar.ButtonBackgroundColor = bg;
+            bar.ButtonInactiveBackgroundColor = inactiveBg;
+            bar.ButtonForegroundColor = fg;
+            bar.ButtonInactiveForegroundColor = inactiveFg;
+            bar.ButtonHoverBackgroundColor = Color.FromArgb(255, 0x26, 0x3E, 0x7A);
+            bar.ButtonHoverForegroundColor = Color.FromArgb(255, 0xFF, 0xFF, 0xFF);
+            bar.ButtonPressedBackgroundColor = Color.FromArgb(255, 0x38, 0x56, 0x9C);
+            bar.ButtonPressedForegroundColor = Color.FromArgb(255, 0xFF, 0xFF, 0xFF);
+        }
+        catch { }
+    }
+
+    /// <summary>多层天穹极光星云丝带流动。</summary>
+    public static void StartAuroraBreathing(UIElement? orb1, UIElement? orb2, UIElement? orb3 = null, UIElement? orb4 = null, UIElement? orb5 = null)
     {
         if (!AnimationsEnabled) return;
-        StartSingleOrb(orb1, dx: 52f, dy: 30f, minOp: 0.78f, maxOp: 1.0f, seconds: 12);
-        StartSingleOrb(orb2, dx: -44f, dy: -32f, minOp: 0.74f, maxOp: 1.0f, seconds: 15);
-        StartSingleOrb(orb3, dx: -34f, dy: 38f, minOp: 0.65f, maxOp: 0.96f, seconds: 17);
-        StartSingleOrb(orb4, dx: 36f, dy: -26f, minOp: 0.60f, maxOp: 0.92f, seconds: 19);
+        StartSingleOrb(orb1, dx: 64f, dy: 36f, minOp: 0.78f, maxOp: 1.0f, seconds: 11);
+        StartSingleOrb(orb2, dx: -56f, dy: -38f, minOp: 0.74f, maxOp: 1.0f, seconds: 14);
+        StartSingleOrb(orb3, dx: -44f, dy: 46f, minOp: 0.68f, maxOp: 0.98f, seconds: 16);
+        StartSingleOrb(orb4, dx: 48f, dy: -32f, minOp: 0.65f, maxOp: 0.96f, seconds: 18);
+        StartSingleOrb(orb5, dx: 38f, dy: 42f, minOp: 0.62f, maxOp: 0.95f, seconds: 15);
     }
 
     private static void StartSingleOrb(UIElement? orb, float dx, float dy, float minOp, float maxOp, int seconds)

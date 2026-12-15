@@ -314,6 +314,7 @@ public sealed partial class ChainWindow : Window
                         bool startPinned = false)   // ★ startPinned=true：打开即置顶（视频窗原本置顶时由主窗传入，保证节点图不被压住）
     {
         this.InitializeComponent();
+        MotionHelper.ApplyDarkTitleBar(this);
         _inputPath = inputPath ?? "";
         _inputMediaId = inputMediaId;
         _inputProductTaskId = inputProductTaskId;
@@ -418,16 +419,16 @@ public sealed partial class ChainWindow : Window
 
     // ================= 基础工具 =================
     private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) => new(Windows.UI.Color.FromArgb(a, r, g, b));
-    private static readonly SolidColorBrush CNodeBg = Brush(0xFF, 0x22, 0x26, 0x2C);
-    private static readonly SolidColorBrush CNodeBar = Brush(0xFF, 0x2C, 0x33, 0x3C);
-    private static readonly SolidColorBrush CNodeBorder = Brush(0xFF, 0x3A, 0x42, 0x4D);
-    private static readonly SolidColorBrush CBlue = Brush(0xFF, 0x66, 0xCC, 0xFF);
-    private static readonly SolidColorBrush CInputPort = Brush(0x26, 0x66, 0xCC, 0xFF);
-    private static readonly SolidColorBrush CText = Brush(0xFF, 0xE8, 0xEE, 0xF5);
-    private static readonly SolidColorBrush CSub = Brush(0xFF, 0x8A, 0x94, 0xA3);
-    private static readonly SolidColorBrush CAncBg = Brush(0xFF, 0x1A, 0x1E, 0x24);
-    private static readonly SolidColorBrush CAncBorder = Brush(0x66, 0x8A, 0x94, 0xA3);
-    private static readonly SolidColorBrush CWarn = Brush(0xFF, 0xFF, 0xD4, 0x79);
+    private static readonly SolidColorBrush CNodeBg = Brush(0xEA, 0x1A, 0x2D, 0x62);
+    private static readonly SolidColorBrush CNodeBar = Brush(0xFF, 0x26, 0x3D, 0x80);
+    private static readonly SolidColorBrush CNodeBorder = Brush(0x88, 0x84, 0xF4, 0xFF);
+    private static readonly SolidColorBrush CBlue = Brush(0xFF, 0x72, 0xF8, 0xFF);
+    private static readonly SolidColorBrush CInputPort = Brush(0x44, 0x72, 0xF8, 0xFF);
+    private static readonly SolidColorBrush CText = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush CSub = Brush(0xFF, 0xC0, 0xDA, 0xFA);
+    private static readonly SolidColorBrush CAncBg = Brush(0xE8, 0x1C, 0x1E, 0x52);
+    private static readonly SolidColorBrush CAncBorder = Brush(0x88, 0xFF, 0x94, 0xDC);
+    private static readonly SolidColorBrush CWarn = Brush(0xFF, 0xFF, 0xE2, 0x94);
 
     private static readonly object DmLogLock = new();
     private static void DmLog(string msg)
@@ -568,19 +569,19 @@ public sealed partial class ChainWindow : Window
         var card = new Border
         {
             Width = _chainNodeW, Height = _chainNodeH,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(14),
             Background = ancestor ? CAncBg : CNodeBg,
             BorderThickness = new Thickness(selected ? 2 : 1),
             BorderBrush = selected ? CBlue : (ancestor ? CAncBorder : CNodeBorder),
             Tag = ancestor ? null : (nodeIndex >= 0 && nodeIndex < _chainNodes.Count ? _chainNodes[nodeIndex] : null),
         };
         var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // 标题栏
         var barGrid = new Grid();
-        var bar = new Border { Background = ancestor ? CAncBg : CNodeBar, CornerRadius = new CornerRadius(8, 8, 0, 0) };
+        var bar = new Border { Background = ancestor ? CAncBg : CNodeBar, CornerRadius = new CornerRadius(13, 13, 0, 0) };
         barGrid.Children.Add(bar);
         string badge = isSource ? "1" : (isOutput || nodeIndex < -2 ? "" : (nodeIndex + 1).ToString());
         if (badge.Length > 0)
@@ -910,9 +911,20 @@ public sealed partial class ChainWindow : Window
         var fig = new PathFigure { StartPoint = new Point(x1, y1) };
         fig.Segments.Add(new BezierSegment { Point1 = new Point(x1 + dx, y1), Point2 = new Point(x2 - dx, y2), Point3 = new Point(x2, y2) });
         var geo = new PathGeometry(); geo.Figures.Add(fig);
+        var wireBrush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        wireBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0x66, 0xF8, 0xFF), Offset = 0.0 });
+        wireBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xC6, 0x96, 0xFF), Offset = 0.48 });
+        wireBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0x8A, 0xDC), Offset = 0.80 });
+        wireBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xFF, 0xFF, 0xE2, 0x94), Offset = 1.0 });
+        var glow = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = geo, Stroke = Brush(0x44, 0x74, 0xF4, 0xFF), StrokeThickness = 9.0,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        };
+        ChainWireLayer.Children.Add(glow);
         var path = new Microsoft.UI.Xaml.Shapes.Path
         {
-            Data = geo, Stroke = Brush(0x99, 0x66, 0xCC, 0xFF), StrokeThickness = 2.5,
+            Data = geo, Stroke = wireBrush, StrokeThickness = 3.0,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(path, "ChainWire_" + seg);
@@ -943,7 +955,7 @@ public sealed partial class ChainWindow : Window
             _gridGeoW = _chainWorldW;
             _gridGeoH = _chainWorldH;
             ChainGridPath.Data = geo;
-            ChainGridPath.Fill = Brush(0x30, 0xFF, 0xFF, 0xFF);
+            ChainGridPath.Fill = Brush(0x3A, 0x9C, 0xE8, 0xFF);
             DmLog($"节点图窗口: 网格已建并缓存（{geo.Children.Count} 个点，世界 {_chainWorldW:0}x{_chainWorldH:0}）");
         }
         catch (Exception ex) { DmLog("节点图窗口: 画网格异常 " + ex.Message); }

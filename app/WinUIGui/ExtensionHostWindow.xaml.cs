@@ -74,6 +74,7 @@ namespace WinUIGui
                                      bool startEdit = false)
         {
             InitializeComponent();
+            MotionHelper.ApplyDarkTitleBar(this);
             _extensionId = extensionId;
             _host = StableHostFor(extensionId);
             _extensionDir = dir;

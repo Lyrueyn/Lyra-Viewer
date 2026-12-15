@@ -8,31 +8,95 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     Title="璃鸢镜"
     mc:Ignorable="d">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
 
-    <!-- 仿 B站播放页：深色 + 顶部栏 + 视频左 + 信息栏右 -->
-    <Grid x:Name="RootGrid" Background="#0F0F0F" IsTabStop="True" KeyDown="Video_KeyDown">
+    <!-- 璃鸢镜 v3.5 · 「天穹虹璃」沉浸式液态琉璃影院窗 -->
+    <Grid x:Name="RootGrid" RequestedTheme="Dark" IsTabStop="True" KeyDown="Video_KeyDown">
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#0D193D" Offset="0"/>
+                <GradientStop Color="#162152" Offset="0.52"/>
+                <GradientStop Color="#24154A" Offset="1"/>
+            </LinearGradientBrush>
+        </Grid.Background>
         <Grid.Resources>
-            <SolidColorBrush x:Key="BiliBg" Color="#0F0F0F"/>
-            <SolidColorBrush x:Key="BiliBar" Color="#171717"/>
-            <SolidColorBrush x:Key="BiliCard" Color="#1F1F1F"/>
-            <SolidColorBrush x:Key="BiliPink" Color="#FB7299"/>
-            <SolidColorBrush x:Key="BiliBlue" Color="#66CCFF"/>   <!-- ★ 天依蓝：倍速等"已改动默认值"的状态高亮 -->
-            <SolidColorBrush x:Key="BiliBtnOff" Color="#33FFFFFF"/> <!-- 控制条按钮默认底色 -->
+            <SolidColorBrush x:Key="BiliBg" Color="#0D193D"/>
+            <SolidColorBrush x:Key="BiliBar" Color="#D4162658"/>
+            <SolidColorBrush x:Key="BiliCard" Color="#DC1F3470"/>
+            <SolidColorBrush x:Key="BiliPink" Color="#FF8AD6"/>
+            <SolidColorBrush x:Key="BiliBlue" Color="#6EF8FF"/>
+            <SolidColorBrush x:Key="BiliBtnOff" Color="#2CFFFFFF"/>
             <SolidColorBrush x:Key="BiliText" Color="#FFFFFF"/>
-            <SolidColorBrush x:Key="BiliSub" Color="#9BA0A5"/>
-            <SolidColorBrush x:Key="BiliHover" Color="#2A2A2A"/>
+            <SolidColorBrush x:Key="BiliSub" Color="#BBD6FA"/>
+            <SolidColorBrush x:Key="BiliHover" Color="#34FFFFFF"/>
+            <LinearGradientBrush x:Key="VideoPrismLine" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#0066F8FF" Offset="0"/>
+                <GradientStop Color="#EE66F8FF" Offset="0.22"/>
+                <GradientStop Color="#EEBC96FF" Offset="0.50"/>
+                <GradientStop Color="#EEFF86D8" Offset="0.78"/>
+                <GradientStop Color="#EEFFE090" Offset="0.92"/>
+                <GradientStop Color="#00FFE090" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VideoGlassBorder" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#B084F4FF" Offset="0"/>
+                <GradientStop Color="#66C2A2FF" Offset="0.48"/>
+                <GradientStop Color="#96FF8ED8" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VideoAccentGrad" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#7AF8FF" Offset="0"/>
+                <GradientStop Color="#7AB8FF" Offset="0.42"/>
+                <GradientStop Color="#D292FF" Offset="0.76"/>
+                <GradientStop Color="#FF9AD6" Offset="1"/>
+            </LinearGradientBrush>
+            <Style x:Key="CtrlPillBtn" TargetType="Button">
+                <Setter Property="Background" Value="#2CFFFFFF"/>
+                <Setter Property="BorderBrush" Value="#64A0EEFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="Height" Value="31"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="Padding" Value="11,0"/>
+            </Style>
+            <Style x:Key="SideSoftBtn" TargetType="Button">
+                <Setter Property="Background" Value="#26FFFFFF"/>
+                <Setter Property="BorderBrush" Value="#64A4F2FF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="CornerRadius" Value="13"/>
+                <Setter Property="Padding" Value="13,5"/>
+                <Setter Property="FontSize" Value="12"/>
+            </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
-            <RowDefinition Height="48"/>
+            <RowDefinition Height="52"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部栏：回到主界面（‹ › 前进后退没实现，按用户要求先删掉，不留在界面上） -->
-        <Grid Grid.Row="0" Background="{StaticResource BiliBar}">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="4">
-                <Button Content="回到主界面" Click="BackToMain_Click" Background="Transparent" BorderThickness="0"
-                        Foreground="{StaticResource BiliText}" ToolTipService.ToolTip="把主界面窗口切到前台（视频窗保持打开）"/>
+        <!-- 顶部栏：虹彩液态玻璃返航条 -->
+        <Grid Grid.Row="0">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#D016275B" Offset="0"/>
+                    <GradientStop Color="#C41F2864" Offset="0.52"/>
+                    <GradientStop Color="#D0311C60" Offset="1"/>
+                </LinearGradientBrush>
+            </Grid.Background>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0" Spacing="10">
+                <Button x:Name="BackToMainBtn" Click="BackToMain_Click" Style="{StaticResource SideSoftBtn}" CornerRadius="16" Padding="15,5"
+                        ToolTipService.ToolTip="把主界面窗口切到前台（视频窗保持打开）">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72B;" FontSize="12" Foreground="{StaticResource BiliBlue}"/>
+                        <TextBlock Text="回到主界面" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Border CornerRadius="10" Padding="9,2.5" Background="#2C7AF8FF" BorderBrush="#668CF8FF" BorderThickness="1" VerticalAlignment="Center">
+                    <TextBlock Text="✦ LYRA · CELESTIAL CINEMA" Foreground="#D4FCFF" FontSize="9" FontWeight="Bold" CharacterSpacing="160"/>
+                </Border>
             </StackPanel>
+            <Rectangle Height="2" VerticalAlignment="Bottom" Fill="{StaticResource VideoPrismLine}" IsHitTestVisible="False"/>
         </Grid>
 
         <!-- 主体：视频左边 + 信息栏右边 -->
@@ -54,94 +118,100 @@
                 <Border x:Name="QualitySwitchMask" Background="#FF000000" Visibility="Collapsed"
                         HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False"/>
                 <Canvas x:Name="DanmakuLayer" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="True" Background="Transparent" Tapped="Video_Tapped"/>
-                <!-- ★ 字幕层：TextBlock 叠加在视频上（前端按引擎播放时钟刷新；IsHitTestVisible=False 不影响操作） -->
+                <!-- ★ 字幕层：磨砂暗色字幕胶囊 -->
                 <Border x:Name="SubtitleBar" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-                        Margin="0,0,0,64" Background="#99000000" CornerRadius="6" Padding="12,5"
+                        Margin="0,0,0,82" Background="#B8070B14" BorderBrush="#24FFFFFF" BorderThickness="1"
+                        CornerRadius="10" Padding="15,6"
                         MaxWidth="1200" Visibility="Collapsed" IsHitTestVisible="False">
-                    <TextBlock x:Name="SubtitleText" Foreground="#FFFFFF" FontSize="20" TextWrapping="Wrap"
+                    <TextBlock x:Name="SubtitleText" Foreground="#F8FBFF" FontSize="20" TextWrapping="Wrap"
                                TextAlignment="Center" LineHeight="26"/>
                 </Border>
-                <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Background="#99000000" Height="52" IsHitTestVisible="True"
+                <!-- 悬浮液态虹璃控制舱（GPU 丝滑滑入/淡出） -->
+                <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Margin="16,0,16,14" Height="58" IsHitTestVisible="True"
                       PointerEntered="Bar_PointerEntered" PointerExited="Bar_PointerExited">
-                    <Grid VerticalAlignment="Center" Margin="10,0" ColumnSpacing="10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>   <!-- 进度条拉伸填充 -->
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>  <!-- HDR 开关 -->
-                            <ColumnDefinition Width="Auto"/>  <!-- 画质切换 -->
-                            <ColumnDefinition Width="Auto"/>  <!-- ★ 音量 -->
-                            <ColumnDefinition Width="Auto"/>  <!-- ★ 循环开关 -->
-                            <ColumnDefinition Width="Auto"/>  <!-- ★ 字幕开关 -->
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="PlayBtn" Grid.Column="0" Content="⏸" Click="PlayBtn_Click" Width="38" Height="32"
-                                Background="Transparent" BorderThickness="0" Foreground="#FFFFFF" FontSize="16"/>
-                        <Slider x:Name="SeekSlider" Grid.Column="1" HorizontalAlignment="Stretch" Minimum="0" Maximum="1" Value="0"
-                                StepFrequency="0.001" SmallChange="0.01" IsThumbToolTipEnabled="False"
-                                VerticalAlignment="Center" ValueChanged="SeekSlider_ValueChanged"
-                                PointerPressed="Seek_PointerPressed" PointerReleased="Seek_PointerReleased"/>
-                        <TextBlock x:Name="TimeText" Grid.Column="2" Text="00:00 / 00:00" Foreground="#FFFFFF" FontSize="12" VerticalAlignment="Center"/>
-                        <Button x:Name="HdrBtn" Grid.Column="3" Content="HDR —" Click="HdrBtn_Click" MinWidth="76" Height="30"
-                                Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                VerticalAlignment="Center" IsEnabled="False"
-                                ToolTipService.ToolTip="HDR 输出方式开关：10bit PQ 直通 ↔ BT.2390 色调映射到 SDR（非 HDR 视频时不可用）"/>
-                        <Button x:Name="QualityBtn" Grid.Column="4" Content="画质 —" Click="QualityBtn_Click" MinWidth="84" Height="30"
-                                Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                VerticalAlignment="Center" Visibility="Collapsed"
-                                ToolTipService.ToolTip="切换本地已下载的画质（同一视频同一分P的不同清晰度版本，切换后保持播放位置）"/>
-                        <!-- ★ 字幕：开关 + 语言切换（有字幕文件时才显示；开=天依蓝，关=半透明白） -->
-                        <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button x:Name="SubBtn" Content="字幕 关" Click="SubBtn_Click"
-                                    AutomationProperties.AutomationId="SubBtn"
-                                    MinWidth="64" Height="30" Padding="8,0" FontSize="12"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF"
-                                    VerticalAlignment="Center" Visibility="Collapsed"
-                                    ToolTipService.ToolTip="字幕开关（自动加载视频同名字幕文件 .srt/.vtt/.ass；有字幕时按钮才出现）"/>
-                            <Button x:Name="SubLangBtn" Content="语言" Click="SubLangBtn_Click"
-                                    AutomationProperties.AutomationId="SubLangBtn"
-                                    MinWidth="70" Height="30" Padding="8,0" FontSize="12"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF"
-                                    VerticalAlignment="Center" Visibility="Collapsed"
-                                    ToolTipService.ToolTip="切换字幕语言（人工/自动；点一下按顺序切换）"/>
-                        </StackPanel>
-                        <!-- ★ 音量条 + 静音（开关用文字，不用图标；开=粉色，关=半透明白） -->
-                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <Button x:Name="MuteBtn" Content="静音" Click="MuteBtn_Click" MinWidth="46" Height="30"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                    ToolTipService.ToolTip="静音开关（开着时按钮变粉色）"/>
-                            <Slider x:Name="VolumeSlider" Width="96" Minimum="0" Maximum="100" Value="100"
-                                    StepFrequency="1" SmallChange="1" IsThumbToolTipEnabled="True"
-                                    VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged"
-                                    ToolTipService.ToolTip="音量"/>
-                        </StackPanel>
-                        <!-- ★ 倍速 / 循环（文字按钮，不用图标；列表循环只有从合集打开时才有意义） -->
-                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <!-- ★ 倍速滑条（0.5× ~ 4.0× 连续可调，保持音高；不是 1.0× 时数值变天依蓝） -->
-                            <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                        ToolTipService.ToolTip="播放倍速（保持音高）：拖滑条连续调，0.5× ~ 4.0×；点数值可回到 1.0×">
-                                <TextBlock Text="倍速" Foreground="#FFFFFF" FontSize="12" VerticalAlignment="Center"/>
-                                <Slider x:Name="SpeedSlider" Width="108" Minimum="0.5" Maximum="4.0" Value="1.0"
-                                        StepFrequency="0.05" SmallChange="0.05" LargeChange="0.25"
-                                        IsThumbToolTipEnabled="True" VerticalAlignment="Center"
-                                        ValueChanged="SpeedSlider_ValueChanged"
-                                        AutomationProperties.AutomationId="SpeedSlider"/>
-                                <TextBlock x:Name="SpeedLabel" Text="1.0×" MinWidth="44" Foreground="#FFFFFF" FontSize="12"
-                                           VerticalAlignment="Center" Tapped="SpeedLabel_Tapped"
-                                           AutomationProperties.AutomationId="SpeedLabel"
-                                           ToolTipService.ToolTip="点一下回到 1.0× 原速"/>
-                            </StackPanel>                            <Button x:Name="LoopOneBtn" Content="单集循环" Click="LoopOneBtn_Click" MinWidth="72" Height="30"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                    ToolTipService.ToolTip="单集循环开关：这一集播完从头重播（开着时按钮变粉色）"/>
-                            <Button x:Name="LoopListBtn" Content="列表循环" Click="LoopListBtn_Click" MinWidth="72" Height="30"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                    Visibility="Collapsed"
-                                    ToolTipService.ToolTip="列表循环开关：最后一集播完回到第一集；不开则最后一集播完就停（开着时按钮变粉色）"/>
-                            <Button x:Name="PinBtn" Content="📌 置顶" Click="PinBtn_Click" MinWidth="80" Height="30"
-                                    AutomationProperties.AutomationId="PinBtn"
-                                    Background="#33FFFFFF" BorderThickness="0" Foreground="#FFFFFF" FontSize="12"
-                                    ToolTipService.ToolTip="把视频窗口钉在最上层（切到别的窗口也盖在上面）；开着时按钮变天依蓝"/>
-                        </StackPanel>
-                    </Grid>
+                    <Border CornerRadius="20" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#DC14265A" Offset="0"/>
+                                <GradientStop Color="#D41C2560" Offset="0.52"/>
+                                <GradientStop Color="#DC321B5E" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <Rectangle Height="1.8" VerticalAlignment="Top" Margin="18,0" Fill="{StaticResource VideoPrismLine}" IsHitTestVisible="False"/>
+                            <Grid VerticalAlignment="Center" Margin="12,0" ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>   <!-- 进度条拉伸填充 -->
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>  <!-- HDR 开关 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- 画质切换 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- ★ 音量 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- ★ 循环开关 -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- ★ 字幕开关 -->
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="PlayBtn" Grid.Column="0" Content="⏸" Click="PlayBtn_Click" Width="38" Height="34" CornerRadius="17"
+                                        Background="#1CFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="#FFFFFF" FontSize="15"/>
+                                <Slider x:Name="SeekSlider" Grid.Column="1" HorizontalAlignment="Stretch" Minimum="0" Maximum="1" Value="0"
+                                        StepFrequency="0.001" SmallChange="0.01" IsThumbToolTipEnabled="False"
+                                        VerticalAlignment="Center" ValueChanged="SeekSlider_ValueChanged"
+                                        PointerPressed="Seek_PointerPressed" PointerReleased="Seek_PointerReleased"/>
+                                <TextBlock x:Name="TimeText" Grid.Column="2" Text="00:00 / 00:00" Foreground="#DCE8F8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Button x:Name="HdrBtn" Grid.Column="3" Content="HDR —" Click="HdrBtn_Click" MinWidth="76" Style="{StaticResource CtrlPillBtn}"
+                                        VerticalAlignment="Center" IsEnabled="False"
+                                        ToolTipService.ToolTip="HDR 输出方式开关：10bit PQ 直通 ↔ BT.2390 色调映射到 SDR（非 HDR 视频时不可用）"/>
+                                <Button x:Name="QualityBtn" Grid.Column="4" Content="画质 —" Click="QualityBtn_Click" MinWidth="84" Style="{StaticResource CtrlPillBtn}"
+                                        VerticalAlignment="Center" Visibility="Collapsed"
+                                        ToolTipService.ToolTip="切换本地已下载的画质（同一视频同一分P的不同清晰度版本，切换后保持播放位置）"/>
+                                <!-- ★ 字幕：开关 + 语言切换 -->
+                                <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Button x:Name="SubBtn" Content="字幕 关" Click="SubBtn_Click"
+                                            AutomationProperties.AutomationId="SubBtn"
+                                            MinWidth="64" Style="{StaticResource CtrlPillBtn}" Padding="9,0"
+                                            VerticalAlignment="Center" Visibility="Collapsed"
+                                            ToolTipService.ToolTip="字幕开关（自动加载视频同名字幕文件 .srt/.vtt/.ass；有字幕时按钮才出现）"/>
+                                    <Button x:Name="SubLangBtn" Content="语言" Click="SubLangBtn_Click"
+                                            AutomationProperties.AutomationId="SubLangBtn"
+                                            MinWidth="70" Style="{StaticResource CtrlPillBtn}" Padding="9,0"
+                                            VerticalAlignment="Center" Visibility="Collapsed"
+                                            ToolTipService.ToolTip="切换字幕语言（人工/自动；点一下按顺序切换）"/>
+                                </StackPanel>
+                                <!-- ★ 音量条 + 静音 -->
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button x:Name="MuteBtn" Content="静音" Click="MuteBtn_Click" MinWidth="48" Style="{StaticResource CtrlPillBtn}"
+                                            ToolTipService.ToolTip="静音开关（开着时按钮变亮）"/>
+                                    <Slider x:Name="VolumeSlider" Width="92" Minimum="0" Maximum="100" Value="100"
+                                            StepFrequency="1" SmallChange="1" IsThumbToolTipEnabled="True"
+                                            VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged"
+                                            ToolTipService.ToolTip="音量"/>
+                                </StackPanel>
+                                <!-- ★ 倍速 / 循环 / 置顶 -->
+                                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                                ToolTipService.ToolTip="播放倍速（保持音高）：拖滑条连续调，0.5× ~ 4.0×；点数值可回到 1.0×">
+                                        <TextBlock Text="倍速" Foreground="#BFD0E6" FontSize="11.5" VerticalAlignment="Center"/>
+                                        <Slider x:Name="SpeedSlider" Width="104" Minimum="0.5" Maximum="4.0" Value="1.0"
+                                                StepFrequency="0.05" SmallChange="0.05" LargeChange="0.25"
+                                                IsThumbToolTipEnabled="True" VerticalAlignment="Center"
+                                                ValueChanged="SpeedSlider_ValueChanged"
+                                                AutomationProperties.AutomationId="SpeedSlider"/>
+                                        <TextBlock x:Name="SpeedLabel" Text="1.0×" MinWidth="42" Foreground="#F4FAFF" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Tapped="SpeedLabel_Tapped"
+                                                   AutomationProperties.AutomationId="SpeedLabel"
+                                                   ToolTipService.ToolTip="点一下回到 1.0× 原速"/>
+                                    </StackPanel>
+                                    <Button x:Name="LoopOneBtn" Content="单集循环" Click="LoopOneBtn_Click" MinWidth="72" Style="{StaticResource CtrlPillBtn}"
+                                            ToolTipService.ToolTip="单集循环开关：这一集播完从头重播"/>
+                                    <Button x:Name="LoopListBtn" Content="列表循环" Click="LoopListBtn_Click" MinWidth="72" Style="{StaticResource CtrlPillBtn}"
+                                            Visibility="Collapsed"
+                                            ToolTipService.ToolTip="列表循环开关：最后一集播完回到第一集；不开则最后一集播完就停"/>
+                                    <Button x:Name="PinBtn" Content="📌 置顶" Click="PinBtn_Click" MinWidth="78" Style="{StaticResource CtrlPillBtn}"
+                                            AutomationProperties.AutomationId="PinBtn"
+                                            ToolTipService.ToolTip="把视频窗口钉在最上层（切到别的窗口也盖在上面）"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
                 </Grid>
 
                 <!-- ★ 白屏说人话：显卡设备判死时的提示条（默认隐藏）——
@@ -186,44 +256,58 @@
                 </Border>
             </Grid>
 
-            <!-- 右侧信息栏 -->
-            <!-- ★ 右栏：tab 行固定在顶部（不随内容滚动），下面的内容才滚动 -->
-            <Grid x:Name="RightPanelRoot" Grid.Column="1" Background="{StaticResource BiliBar}">
+            <!-- 右侧曜石玻璃信息栏：固定弹簧滑轨标签栏 + 可滚动详情区 -->
+            <Grid x:Name="RightPanelRoot" Grid.Column="1" Background="{StaticResource BiliBar}" BorderBrush="#1CFFFFFF" BorderThickness="1,0,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- tab：简介 / 评论 / 设置（固定区，永远显示在最上方） -->
-                <StackPanel Grid.Row="0" Padding="14,10,14,6" Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="18">
-                        <Button x:Name="IntroTab" Content="简介" Click="IntroTab_Click"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="16" FontWeight="SemiBold"
-                                Foreground="{StaticResource BiliPink}"/>
-                        <Button x:Name="CommentTab" Content="评论" Click="CommentTab_Click"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="14"
-                                Foreground="{StaticResource BiliSub}"/>
-                        <Button x:Name="SettingsTab" Content="设置" Click="SettingsTab_Click"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="14"
-                                Foreground="{StaticResource BiliSub}"
-                                ToolTipService.ToolTip="播放器通用设置（先做弹幕设置）"/>
-                        <Button x:Name="EnhanceTab" Content="增强任务" Click="EnhanceTab_Click"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="14"
-                                Foreground="{StaticResource BiliSub}"
-                                ToolTipService.ToolTip="音视频增强管线（重采样 / AI 超分 / 降噪 / 补帧…），以及这个视频的增强版本"/>
-                        <Button x:Name="EnhanceChainTab" Content="增强链" Click="EnhanceChainTab_Click"
-                                AutomationProperties.AutomationId="EnhanceChainTab"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="14"
-                                Foreground="{StaticResource BiliSub}"
-                                ToolTipService.ToolTip="节点图式增强链：节点1=当前视频 → 加几个节点 → 应用 → 产物A；对A再增强生成B时，A就是B的节点1（双击节点1可展开它自己的链）"/>
-                        <Button x:Name="InfoTab" Content="信息" Click="InfoTab_Click"
-                                AutomationProperties.AutomationId="InfoTab"
-                                Background="Transparent" BorderThickness="0" Padding="0" FontSize="14"
-                                Foreground="{StaticResource BiliSub}"
-                                ToolTipService.ToolTip="当前视频/音频的详细信息：文件大小、容器、时长、视频编码/分辨率/帧率、音频采样率/声道/位深、HDR 等"/>
-                    </StackPanel>
-                    <Rectangle Height="2" Fill="{StaticResource BiliPink}" HorizontalAlignment="Left" Width="36"/>
-                </StackPanel>
+                <!-- 顶部固定 Tab 栏 + 物理弹簧滑行指示光条 -->
+                <Border Grid.Row="0" BorderBrush="#18FFFFFF" BorderThickness="0,0,0,1" Padding="14,11,14,9">
+                    <Grid x:Name="RightTabBarTrack" RowSpacing="7">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="3"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="16">
+                            <Button x:Name="IntroTab" Content="简介" Click="IntroTab_Click"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="14.5" FontWeight="SemiBold"
+                                    Foreground="{StaticResource BiliBlue}"/>
+                            <Button x:Name="CommentTab" Content="评论" Click="CommentTab_Click"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="13.5"
+                                    Foreground="{StaticResource BiliSub}"/>
+                            <Button x:Name="SettingsTab" Content="设置" Click="SettingsTab_Click"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="13.5"
+                                    Foreground="{StaticResource BiliSub}"
+                                    ToolTipService.ToolTip="播放器通用设置（弹幕 / 音画质 / 字幕）"/>
+                            <Button x:Name="EnhanceTab" Content="增强任务" Click="EnhanceTab_Click"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="13.5"
+                                    Foreground="{StaticResource BiliSub}"
+                                    ToolTipService.ToolTip="音视频增强管线（重采样 / AI 超分 / 降噪 / 补帧…），以及这个视频的增强版本"/>
+                            <Button x:Name="EnhanceChainTab" Content="增强链" Click="EnhanceChainTab_Click"
+                                    AutomationProperties.AutomationId="EnhanceChainTab"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="13.5"
+                                    Foreground="{StaticResource BiliSub}"
+                                    ToolTipService.ToolTip="节点图式增强链：节点1=当前视频 → 加几个节点 → 应用 → 产物A"/>
+                            <Button x:Name="InfoTab" Content="信息" Click="InfoTab_Click"
+                                    AutomationProperties.AutomationId="InfoTab"
+                                    Background="Transparent" BorderThickness="0" Padding="2,2" FontSize="13.5"
+                                    Foreground="{StaticResource BiliSub}"
+                                    ToolTipService.ToolTip="当前视频/音频的详细信息：文件大小、容器、时长、视频编码/分辨率/帧率、音频采样率/声道/位深、HDR 等"/>
+                        </StackPanel>
+                        <Border x:Name="RightTabIndicator" Grid.Row="1" Height="3" Width="34" CornerRadius="1.5" HorizontalAlignment="Left" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#66F8FF" Offset="0"/>
+                                    <GradientStop Color="#C494FF" Offset="0.50"/>
+                                    <GradientStop Color="#FF88DC" Offset="0.82"/>
+                                    <GradientStop Color="#FFE292" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Grid>
+                </Border>
 
                 <!-- 内容区（可滚动） -->
                 <ScrollViewer Grid.Row="1">
@@ -233,24 +317,36 @@
                     <StackPanel x:Name="IntroPanel" Spacing="10">
 
                     <!-- ★ 封面（有封面图时显示：B站封面 / YouTube 缩略图） -->
-                    <Border x:Name="IntroCoverBorder" Visibility="Collapsed" CornerRadius="8"
-                            Background="{StaticResource BiliCard}" HorizontalAlignment="Left">
-                        <Image x:Name="IntroCover" Stretch="Uniform" MaxHeight="170" HorizontalAlignment="Left"/>
+                    <Border x:Name="IntroCoverBorder" Visibility="Collapsed" CornerRadius="14"
+                            Background="{StaticResource BiliCard}" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1" HorizontalAlignment="Left">
+                        <Image x:Name="IntroCover" Stretch="Uniform" MaxHeight="176" HorizontalAlignment="Left"/>
                     </Border>
 
-                    <!-- ★ 设置面板（点"设置"展开）：先做弹幕设置 -->
-
                     <!-- UP主 -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-                        <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource BiliCard}">
-                            <TextBlock x:Name="UpAvatar" Text="?" Foreground="{StaticResource BiliPink}" FontWeight="Bold" FontSize="18"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="UpNameText" Text="本地视频" Foreground="{StaticResource BiliText}" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock x:Name="UpSubText" Text="—" Foreground="{StaticResource BiliSub}" FontSize="12"/>
+                    <Border Background="{StaticResource BiliCard}" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.1" CornerRadius="16" Padding="13,11">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="12">
+                            <Border Width="42" Height="42" CornerRadius="21" BorderThickness="1.3">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#566CF8FF" Offset="0"/>
+                                        <GradientStop Color="#48FF88DC" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#CC7AF8FF" Offset="0"/>
+                                        <GradientStop Color="#CCFF90DC" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.BorderBrush>
+                                <TextBlock x:Name="UpAvatar" Text="?" Foreground="#FFFFFF" FontWeight="Bold" FontSize="17"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock x:Name="UpNameText" Text="本地视频" Foreground="#FFFFFF" FontSize="14.5" FontWeight="Bold"/>
+                                <TextBlock x:Name="UpSubText" Text="—" Foreground="#BBD6FA" FontSize="11.5"/>
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
+                    </Border>
 
                     <!-- 标题 -->
                     <TextBlock x:Name="TitleText" Text="—"
@@ -304,20 +400,17 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- 刷新弹幕（全量）：后端按天抓 B 站历史弹幕 + 实时补缺、按 id 去重 -->
+                    <!-- 刷新弹幕 / 加入合集 / 字幕 -->
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Name="RefreshDmBtn" Content="刷新弹幕" Click="RefreshDanmaku_Click"
-                                Padding="12,5" FontSize="12"
-                                Background="{StaticResource BiliCard}" Foreground="{StaticResource BiliText}" BorderThickness="0"
+                                Style="{StaticResource SideSoftBtn}"
                                 ToolTipService.ToolTip="从 B 站按天重抓全部历史弹幕（比下载时抓的实时弹幕池更全）。抓取可能要几分钟，期间按钮显示 刷新中…"/>
                         <Button x:Name="AddCollBtn" Content="＋ 加入合集" Click="AddToCollection_Click"
-                                Padding="12,5" FontSize="12"
-                                Background="{StaticResource BiliCard}" Foreground="{StaticResource BiliText}" BorderThickness="0"
+                                Style="{StaticResource SideSoftBtn}"
                                 ToolTipService.ToolTip="把当前视频加入某个合集（也可新建合集并加入）"/>
                         <Button x:Name="RedownloadSubBtn" Content="重新下载字幕" Click="RedownloadSubtitle_Click"
                                 AutomationProperties.AutomationId="RedownloadSubBtn"
-                                Padding="12,5" FontSize="12"
-                                Background="{StaticResource BiliCard}" Foreground="{StaticResource BiliText}" BorderThickness="0"
+                                Style="{StaticResource SideSoftBtn}"
                                 ToolTipService.ToolTip="重新从原始来源（B站 CC 字幕 / YouTube 字幕）下载这个视频的字幕文件；下载完会自动刷新字幕语言列表"/>
                     </StackPanel>
                     <TextBlock x:Name="SubRedownloadHint" AutomationProperties.AutomationId="SubRedownloadHint"
@@ -795,8 +888,8 @@ el），RTX VSR 即可使用；选择结果会记住。"/>
                               <TextBlock Text="节点图现在是一个独立窗口。点下面的按钮打开；打开期间本窗口会冻结（置灰、点不动），关掉节点图窗口后自动恢复。" Foreground="{StaticResource BiliSub}" FontSize="11" TextWrapping="Wrap"/>
                               <Button x:Name="OpenChainWindowBtn" Content="打开节点图窗口" Click="OpenChainWindow_Click"
                                       AutomationProperties.AutomationId="OpenChainWindowBtn"
-                                      MinWidth="220" Height="44" Padding="18,0" FontSize="14" FontWeight="SemiBold"
-                                      Background="{StaticResource BiliBlue}" Foreground="#101010" BorderThickness="0"
+                                      MinWidth="220" Height="42" Padding="20,0" FontSize="13.5" FontWeight="SemiBold"
+                                      Background="{StaticResource VideoAccentGrad}" Foreground="#070B14" BorderThickness="0" CornerRadius="14"
                                       HorizontalAlignment="Left"
                                       ToolTipService.ToolTip="在独立窗口里编辑增强链节点图（画布更大、节点更清晰）"/>
                               <!-- ★ AI 依赖：入口放这里一份（「增强任务」页顶部也有一份，哪边方便点哪边） -->
@@ -968,12 +1061,16 @@ el），RTX VSR 即可使用；选择结果会记住。"/>
                 </ScrollViewer>
             </Grid>
         </Grid>
-            <!-- ★ T33：节点图窗口打开时的冻结遮罩（半透明 + 提示；配合 Win32 EnableWindow 实现真模态） -->
+            <!-- ★ T33：节点图窗口打开时的曜石磨砂模态遮罩 -->
         <Grid x:Name="ChainFrozenOverlay" Grid.Row="0" Grid.RowSpan="20" Visibility="Collapsed"
-              Background="#B0000000" Canvas.ZIndex="9999">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                <TextBlock Text="节点图窗口已打开" Foreground="#E8EEF5" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                <TextBlock Text="关闭节点图窗口后即可继续操作本窗口" Foreground="#8A94A3" FontSize="13" HorizontalAlignment="Center"/>
-            </StackPanel>
+              Background="#CC050810" Canvas.ZIndex="9999">
+            <Border Background="#E8101624" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1" CornerRadius="22" Padding="34,26"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                    <TextBlock Text="NODE STUDIO · ACTIVE" Foreground="#A99676" FontSize="9.5" FontWeight="SemiBold" CharacterSpacing="180" HorizontalAlignment="Center"/>
+                    <TextBlock Text="节点图窗口已打开" Foreground="#F5F9FF" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="关闭节点图窗口后即可继续操作本窗口" Foreground="#8C9DB5" FontSize="12.5" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
         </Grid></Grid>
 </Window>

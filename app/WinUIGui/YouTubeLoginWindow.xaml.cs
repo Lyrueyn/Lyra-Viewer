@@ -32,6 +32,7 @@ public sealed partial class YouTubeLoginWindow : Window
     public YouTubeLoginWindow()
     {
         this.InitializeComponent();
+        MotionHelper.ApplyDarkTitleBar(this);
         this.Title = "登录 YouTube · 自动获取 Cookie";
 
         try

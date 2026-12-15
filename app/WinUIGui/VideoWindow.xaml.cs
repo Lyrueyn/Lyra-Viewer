@@ -218,6 +218,7 @@ public sealed partial class VideoWindow : Window
     public VideoWindow()
     {
         this.InitializeComponent();
+        MotionHelper.ApplyDarkTitleBar(this);
         if (_gpuDanmaku) DanmakuLayer.Opacity = 0;   // GPU 合成层替代 WinUI 弹幕（隐藏掉，避免盖住合成结果）
         LoadDanmakuOptionsIntoUi();
         LoadVolumeIntoUi();
@@ -273,6 +274,14 @@ public sealed partial class VideoWindow : Window
         this.Activated += (_, _) => { RootGrid.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); };   // 激活即聚焦根，空格键才能收到
         InitBarAutoHide();
         InitGpuDeadWatch();   // ★ 白屏可读化：每 1 秒轮询 DshEngine_GpuDead()，判死就弹提示条 + 置灰控制条
+        MotionHelper.AttachButtonSpring(BackToMainBtn);
+        MotionHelper.AttachButtonSpring(PlayBtn);
+        MotionHelper.AttachButtonSpring(OpenChainWindowBtn);
+        RootGrid.Loaded += (_, _) =>
+        {
+            MotionHelper.EnsureRoundedClip(IntroCoverBorder, 14f);
+            MoveRightTabIndicator("intro", instant: true);
+        };
     }
 
     /// <summary>
@@ -306,13 +315,13 @@ public sealed partial class VideoWindow : Window
     }
     private void RevealBar()
     {
-        if (!_barVisible) { _barVisible = true; ControlBar.Opacity = 1; ControlBar.IsHitTestVisible = true; }
+        if (!_barVisible) { _barVisible = true; MotionHelper.AnimateControlBar(ControlBar, true); }
         if (!_pointerOverBar && !_paused) { _barTimer?.Stop(); _barTimer?.Start(); }   // 重新计时
     }
     private void HideBar()
     {
         if (!_barVisible) return;
-        _barVisible = false; ControlBar.Opacity = 0; ControlBar.IsHitTestVisible = false;   // 隐藏后点击穿透到视频层（点一下=暂停）
+        _barVisible = false; MotionHelper.AnimateControlBar(ControlBar, false);   // 隐藏后点击穿透到视频层（点一下=暂停）
     }
     private void Video_PointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => RevealBar();
     private void Video_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { _barTimer?.Stop(); HideBar(); }
@@ -4672,16 +4681,31 @@ public sealed partial class VideoWindow : Window
         EnhancePanel.Visibility  = which == "enhance"  ? Visibility.Visible : Visibility.Collapsed;
         EnhanceChainPanel.Visibility = which == "chain" ? Visibility.Visible : Visibility.Collapsed;
         InfoPanel.Visibility     = which == "info"   ? Visibility.Visible : Visibility.Collapsed;
-        // ★ 原来直接 Application.Current.Resources["BiliPink"]：资源不在 Application 级时会抛异常，
-        //   而调用方是 async void 事件处理器 → 异常直接中断整条流程（界面无变化、日志停在前一行，极难查）。
-        var pink = SafeBrush("BiliPink", Windows.UI.Color.FromArgb(255, 251, 114, 153));
-        var sub  = SafeBrush("BiliSub",  Windows.UI.Color.FromArgb(255, 148, 148, 148));
-        IntroTab.Foreground    = which == "intro"    ? pink : sub;
-        CommentTab.Foreground  = which == "comment"  ? pink : sub;
-        SettingsTab.Foreground = which == "settings" ? pink : sub;
-        EnhanceTab.Foreground  = which == "enhance"  ? pink : sub;
-        EnhanceChainTab.Foreground = which == "chain" ? pink : sub;
-        InfoTab.Foreground        = which == "info"   ? pink : sub;
+        var active = ResBrush("BiliBlue", Windows.UI.Color.FromArgb(255, 0x9C, 0xE8, 0xFF));
+        var sub    = ResBrush("BiliSub",  Windows.UI.Color.FromArgb(255, 0x8C, 0x9D, 0xB5));
+        IntroTab.Foreground        = which == "intro"    ? active : sub;
+        CommentTab.Foreground      = which == "comment"  ? active : sub;
+        SettingsTab.Foreground     = which == "settings" ? active : sub;
+        EnhanceTab.Foreground      = which == "enhance"  ? active : sub;
+        EnhanceChainTab.Foreground = which == "chain"    ? active : sub;
+        InfoTab.Foreground         = which == "info"     ? active : sub;
+        IntroTab.FontWeight        = which == "intro"    ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        CommentTab.FontWeight      = which == "comment"  ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        SettingsTab.FontWeight     = which == "settings" ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        EnhanceTab.FontWeight      = which == "enhance"  ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        EnhanceChainTab.FontWeight = which == "chain"    ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        InfoTab.FontWeight         = which == "info"     ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        MoveRightTabIndicator(which, instant: false);
+        UIElement? activePanel = which switch
+        {
+            "comment"  => CommentsPanel,
+            "settings" => SettingsPanel,
+            "enhance"  => EnhancePanel,
+            "chain"    => EnhanceChainPanel,
+            "info"     => InfoPanel,
+            _          => IntroPanel,
+        };
+        MotionHelper.AnimatePageEnter(activePanel);
         _enhanceTabVisible = which == "enhance";
         _chainTabVisible = which == "chain";
         if (!_chainTabVisible && _chainFullscreen) SetChainFullscreen(false);   // ★ 切走 tab 自动退出全屏（避免把视频藏了却看不懂）
@@ -4689,6 +4713,26 @@ public sealed partial class VideoWindow : Window
         if (_chainTabVisible) { UpdateChainSourceUi(); _ = RefreshChainRowsAsync(); }   // ★ 增强链 tab：节点1 用当前视频 + 拉链列表
         if (which == "info") _ = RefreshMediaInfoAsync();                              // ★ 信息 tab：拉当前视频详细信息
         DmLog($"tab: ShowTab({which}) 完成；评论面板={CommentsPanel.Visibility}");
+    }
+
+    private void MoveRightTabIndicator(string which, bool instant)
+    {
+        try
+        {
+            Button? target = which switch
+            {
+                "comment"  => CommentTab,
+                "settings" => SettingsTab,
+                "enhance"  => EnhanceTab,
+                "chain"    => EnhanceChainTab,
+                "info"     => InfoTab,
+                _          => IntroTab,
+            };
+            if (target == null || target.ActualWidth <= 0 || RightTabBarTrack == null || RightTabIndicator == null) return;
+            var pt = target.TransformToVisual(RightTabBarTrack).TransformPoint(new Windows.Foundation.Point(0, 0));
+            MotionHelper.AnimateSegmentX(RightTabIndicator, (float)pt.X, target.ActualWidth, instant);
+        }
+        catch { }
     }
 
     // 安全取主题色：取不到就用兜底色（绝不抛异常）

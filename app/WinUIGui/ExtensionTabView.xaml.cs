@@ -50,11 +50,12 @@ namespace WinUIGui
             MotionHelper.AttachButtonSpring(OpenFileBtn);
             MotionHelper.AttachButtonSpring(AddFileBtn);
             MotionHelper.AttachButtonSpring(NewFileBtn);
+            MotionHelper.AttachButtonSpring(ManageToggle);
             LibraryGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(LibraryGrid_PointerMoved), true);
             LibraryGrid.PointerExited += LibraryGrid_PointerExited;
             Loaded += (_, _) =>
             {
-                MotionHelper.StartShimmerSweep(LibHeroBorder, LibHeroSheen, -300f, 1750f, 8, 20f);
+                MotionHelper.StartShimmerSweep(LibHeroBorder, LibHeroSheen, -340f, 1900f, 6, 24f);
                 MotionHelper.EnsureCardShadow(LibHeroShadow, false);
                 Refresh();
             };
@@ -113,6 +114,7 @@ namespace WinUIGui
             FrameworkElement? coverClipHost = null;
             FrameworkElement? coverImg = null;
             FrameworkElement? shadowHost = null;
+            FrameworkElement? hoverSheen = null;
             foreach (var child in Descendants(item))
             {
                 if (child is Border b && b.Name == "BookCardRoot") cardRoot = b;
@@ -121,6 +123,7 @@ namespace WinUIGui
                     if (coverClipHost == null && fe.Name == "BookCoverClipHost") coverClipHost = fe;
                     else if (coverImg == null && fe.Name == "BookCoverImg") coverImg = fe;
                     else if (shadowHost == null && fe.Name == "BookShadowHost") shadowHost = fe;
+                    else if (hoverSheen == null && fe.Name == "BookHoverSheen") hoverSheen = fe;
                 }
             }
             Brush? idleBorder = LibRoot.Resources.TryGetValue("LibGlassBorder", out var gb) && gb is Brush br ? br : null;
@@ -133,7 +136,8 @@ namespace WinUIGui
                 null,
                 hovered,
                 idleBorder,
-                coverClipRadius: 12f);
+                coverClipRadius: 13f,
+                hoverSheen: hoverSheen);
         }
 
         private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject

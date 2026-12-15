@@ -19,6 +19,7 @@ public sealed partial class BiliLoginWindow : Window
     public BiliLoginWindow()
     {
         this.InitializeComponent();
+        MotionHelper.ApplyDarkTitleBar(this);
         this.Title = "登录 B 站 · 自动获取 Cookie";
 
         try
