@@ -322,8 +322,9 @@ void DanmakuEngine::Tick(double clockMs, double pw, double ph) {
             if (avail >= _minForward && (spam || (crowded && ShouldMergeNow(crowdRatio)))) {
                 int hi = avail < _maxForward ? avail : _maxForward;
                 int total = RandomInRange(_minForward, hi);   // 合并成 xTotal（随机落差）
-                // 标记被并入的 (total-1) 条为已消耗（它们不再单独出生）
+                // 标记被并入的 (total-1) 条为已消耗（它们不再单独出生），并推进当前游标 _next 避免重复合并/发射
                 for (int k = 0; k < total - 1 && k < (int)cand.size(); ++k) _all[cand[k]].consumed = true;
+                _next++;
                 std::wstring disp = it.text + L" x" + std::to_wstring(total);
                 Active a; a.text = disp; a.origText = it.text; a.mergeCount = total; a.mergeTime = clockL;
                 a.W = EstWidth(disp, _glyphH); a.H = it.H; a.x = 0; a.y = 0; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();   // ★ 随机入场延迟：打散"同文字等宽=等速→永远等距并排"的机械感

@@ -112,34 +112,38 @@ struct AudioOut {
     std::atomic<bool> rampIn{true};
     float gainCur = 1.0f;              // 当前平滑增益（只有渲染线程访问）
     bool ok = false;
+    mutable std::mutex infoMtx;
     std::string info;
+    void setInfo(const std::string& s) { std::lock_guard<std::mutex> lk(infoMtx); info = s; }
+    std::string getInfo() const { std::lock_guard<std::mutex> lk(infoMtx); return info; }
     int streamIdx() const { return aStream; }
 
     // 由 LoadMedia 调用：音频自己打开文件（path 为 UTF-8），与视频线程完全无关
     bool openFile(const std::string& path, int64_t startUs) {
         stop();
         url = path;
-        if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) { info = "音频: 打不开文件"; return false; }
-        if (avformat_find_stream_info(fmt, nullptr) < 0) { info = "音频: 读不出流信息"; closeAll(); return false; }
+        if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) { setInfo("音频: 打不开文件"); return false; }
+        if (avformat_find_stream_info(fmt, nullptr) < 0) { setInfo("音频: 读不出流信息"); closeAll(); return false; }
         aStream = -1;
         for (unsigned i = 0; i < fmt->nb_streams; i++)
             if (fmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) { aStream = (int)i; break; }
-        if (aStream < 0) { info = "音频: 文件里没有音频流"; closeAll(); return false; }
+        if (aStream < 0) { setInfo("音频: 文件里没有音频流"); closeAll(); return false; }
         for (unsigned i = 0; i < fmt->nb_streams; i++)
             if ((int)i != aStream) fmt->streams[i]->discard = AVDISCARD_ALL;   // 只解音频，省 IO/CPU
 
         const AVCodec* dec = avcodec_find_decoder(fmt->streams[aStream]->codecpar->codec_id);
-        if (!dec) { info = "音频: 找不到解码器"; closeAll(); return false; }
+        if (!dec) { setInfo("音频: 找不到解码器"); closeAll(); return false; }
         cc = avcodec_alloc_context3(dec);
         avcodec_parameters_to_context(cc, fmt->streams[aStream]->codecpar);
         cc->thread_count = 0;
-        if (avcodec_open2(cc, dec, nullptr) < 0) { info = "音频: 解码器打开失败"; closeAll(); return false; }
+        if (avcodec_open2(cc, dec, nullptr) < 0) { setInfo("音频: 解码器打开失败"); closeAll(); return false; }
 
         srcRate = cc->sample_rate; if (srcRate <= 0) srcRate = 48000;
         srcCh   = cc->ch_layout.nb_channels; if (srcCh <= 0) srcCh = 2;
         maxInFrame = cc->frame_size > 0 ? (size_t)cc->frame_size : 4096;   // ★ 最坏输出突发量的初值（WAV=4096/AAC=1024）
         decName = dec->name;
-        seekBaseUs = startUs; posUs.store(startUs); framesOut.store(0); eof = false; endedFlag.store(false);
+        seekBaseUs.store(startUs); posUs.store(startUs); framesOut.store(0); eof.store(false); endedFlag.store(false);
+        eofLogged = false; firstReadLogged = false; firstPushLogged = false; firstReleaseLogged = false;
         // ★ 媒体时钟归零 + 代号 +1（新的一段媒体；单调钳制从这里重新起算）
         mediaUsFloor.store(startUs);
         mediaAnchorUs.store(startUs);
@@ -153,7 +157,7 @@ struct AudioOut {
         // ★ 不再起独立解码线程：实测它与渲染线程并发时会把渲染线程拖死（循环停在第 5 轮 → 静音）。
         //   改为在渲染循环里顺带解码（单线程，与已验证可用的 beep_test / 探针结构一致）。
         for (int i = 0; i < 400 && !rendReady.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        if (!rendReady.load()) { info = "音频: 设备初始化超时"; stop(); return false; }
+        if (!rendReady.load()) { setInfo("音频: 设备初始化超时"); stop(); return false; }
         if (!ok) { stop(); return false; }
         return true;
     }
@@ -163,15 +167,15 @@ struct AudioOut {
         std::lock_guard<std::mutex> lk(dm);
         if (fmt && aStream >= 0) {
             int64_t ts = av_rescale_q(newPosUs, AV_TIME_BASE_Q, fmt->streams[aStream]->time_base);
-            avformat_seek_file(fmt, aStream, INT64_MIN, ts, INT64_MAX, 0);
+            avformat_seek_file(fmt, aStream, INT64_MIN, ts, ts, 0);
         }
         if (cc) avcodec_flush_buffers(cc);
-        eof = false;
+        eof.store(false);
         endedFlag.store(false);
-        { std::lock_guard<std::mutex> lk(rm); ringFill = ringRead = ringWrote = 0; ringMediaUs = 0; ringBlks.clear(); rsPhase = 0.0; }
-        rsTailValid = false;   // cubic 的块边界历史也要清（换片/seek 后不能拿旧样本当邻居）
+        { std::lock_guard<std::mutex> lk2(rm); ringFill = ringRead = ringWrote = 0; ringMediaUs = 0; ringBlks.clear(); }
+        rsResetReq.store(true);   // 重采样器与 cubic 边界历史仅在渲染线程重置，避免跨线程数据竞争
         devMediaUs.store(0); devSamples.store(0); lastPad.store(0);
-        seekBaseUs = newPosUs; framesOut.store(0); posUs.store(newPosUs);
+        seekBaseUs.store(newPosUs); framesOut.store(0); posUs.store(newPosUs);
         // ★ 媒体时钟：seek 是"显式重置"的唯一合法场景 —— 锚点、单调下限、已送入的媒体时间一起归位，
         //   代号 +1 让引擎知道"这是新的一段"（否则单调钳制会把旧位置一直顶住）
         int64_t nowUsStamp = steadyUs();
@@ -200,13 +204,14 @@ private:
     AVCodecContext* cc = nullptr;
     int aStream = -1, srcRate = 0, srcCh = 0;
     std::string url, decName;
-    int64_t seekBaseUs = 0;
-    bool eof = false;
+    std::atomic<int64_t> seekBaseUs{0};
+    std::atomic<bool> eof{false};
     std::atomic<bool> endedFlag{false};   // ★ 供引擎读"音频已 EOF"（前端结束判定用；eof 本身由渲染/解码线程私有）
     std::thread decTh, rendTh;
     std::atomic<bool> decRun{false};
     std::atomic<bool> rendReady{false};
     std::atomic<bool> devFlush{false};
+    std::atomic<bool> rsResetReq{false};
     std::mutex dm;                      // 保护 fmt/cc（解码线程与 seek 串行）
 
     IMMDeviceEnumerator* en = nullptr;  // 以下仅在渲染线程用
@@ -230,6 +235,7 @@ private:
     float rsTail[2 * 8] = {0};
     bool  rsTailValid = false;
     std::vector<float> rsF;
+    std::vector<float> downmixBuf;
     size_t ringFill = 0, ringRead = 0, ringWrote = 0;
     int64_t ringMediaUs = 0;      // ★ 环内这些样本一共代表多少"媒体时间"（按产出时的倍速累计，见 ringPush）
     // ★ 环内媒体账按"产出块"精确记账（FIFO）。不能只存一个总数然后按平均比例扣：
@@ -352,7 +358,7 @@ private:
             if (r < 0) {
                 if (!eofLogged) { eofLogged = true;
                     char b[160]; snprintf(b, sizeof(b), "音频: av_read_frame 失败 r=%d（音频将静音）", r); dsh_log(b); }
-                eof = true; endedFlag.store(true); av_packet_unref(pkt); av_frame_free(&fr); av_packet_free(&pkt); return -1;
+                eof.store(true); endedFlag.store(true); av_packet_unref(pkt); av_frame_free(&fr); av_packet_free(&pkt); return -1;
             }
             if (!firstReadLogged) { firstReadLogged = true; dsh_log("音频: 首次读到音频包 ✔"); }
             if (pkt->stream_index == aStream) {
@@ -366,7 +372,7 @@ private:
         return ret;
     }
     void decodeStep(std::vector<float>& inter, std::vector<float>& conv) {
-        if (eof || !run.load()) return;
+        if (eof.load() || !run.load()) return;
         // ★ 一次把环灌到"目标水位"，而不是"每轮只解一个包"：
         //   Windows 上 std::this_thread::sleep_for(2ms) 实际约 15.6ms（系统定时器粒度）→ 渲染循环只有 ~60 轮/秒；
         //   每轮只读一个 AAC 包(1024 样本) ⇒ 输入供应上限 ≈ 60×1024 = 61k 样本/秒 ≈ 1.3x 媒体速率。
@@ -596,6 +602,11 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
     //     mediaUs()/fedMediaUs/环内帧数 的口径一个字没改（swr 输出帧数与理论值 1:1，实测 3s→144000 帧整）。
     void pushResampled(const float* data, int n, std::vector<float>& conv, double spUsed = 1.0) {
         if (n <= 0) return;
+        if (rsResetReq.exchange(false)) {
+            rsPhase = 0.0;
+            rsTailValid = false;
+            if (swr) { swr_free(&swr); rsKind = -1; buildResampler(); }
+        }
         if (outRate == srcRate) { std::lock_guard<std::mutex> lk(rm); ringPush(data, (size_t)n, spUsed); return; }
         if (rsKind == 1 && swr) {                       // ---- swr 带限重采样 ----
             int outMax = swr_get_out_samples(swr, n);
@@ -629,7 +640,15 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
                 F[(size_t)outCh + c] = rsTailValid ? rsTail[(size_t)outCh + c] : data[c];
             }
             memcpy(F.data() + (size_t)2 * outCh, data, (size_t)n * outCh * sizeof(float));
-            memcpy(rsTail, data + (size_t)(n - 2) * outCh, (size_t)2 * outCh * sizeof(float));
+            if (n >= 2) {
+                memcpy(rsTail, data + (size_t)(n - 2) * outCh, (size_t)2 * outCh * sizeof(float));
+            } else {
+                // n == 1: 防 (size_t)(n - 2) 下溢越界，将上一尾样本移到 rsTail[0]，当前单样本存入 rsTail[1]
+                for (int c = 0; c < outCh; c++) {
+                    rsTail[c] = rsTailValid ? rsTail[(size_t)outCh + c] : data[c];
+                    rsTail[(size_t)outCh + c] = data[c];
+                }
+            }
             rsTailValid = true;
             d2 = F.data(); n2 = n + 2;
         }
@@ -714,10 +733,50 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
         };
         for (int i = 0; i < n; i++) for (int c = 0; c < ch; c++) inter[(size_t)i * ch + c] = rd(c, i);
         if (ch != outCh) {
-            std::vector<float> fix((size_t)n * outCh);
-            for (int i = 0; i < n; i++) for (int c = 0; c < outCh; c++)
-                fix[(size_t)i * outCh + c] = inter[(size_t)i * ch + (c < ch ? c : ch - 1)];
-            inter.swap(fix); ch = outCh;
+            downmixBuf.resize((size_t)n * outCh);
+            if (outCh == 2 && ch > 2) {
+                // ITU-R BS.775 多声道下混到立体声，保留中置人声（FC）与环绕声道，避免粗暴截断丢对白
+                const float kC = 0.70710678f;
+                for (int i = 0; i < n; i++) {
+                    const float* s = inter.data() + (size_t)i * ch;
+                    float L = 0.0f, R = 0.0f;
+                    if (ch == 6) {
+                        // 5.1: FL, FR, FC, LFE, BL/SL, BR/SR
+                        L = (s[0] + kC * s[2] + kC * s[4]) * 0.58f;
+                        R = (s[1] + kC * s[2] + kC * s[5]) * 0.58f;
+                    } else if (ch == 8) {
+                        // 7.1: FL, FR, FC, LFE, BL, BR, SL, SR
+                        L = (s[0] + kC * s[2] + 0.5f * s[4] + 0.5f * s[6]) * 0.52f;
+                        R = (s[1] + kC * s[2] + 0.5f * s[5] + 0.5f * s[7]) * 0.52f;
+                    } else if (ch == 3) {
+                        // 3.0 / 2.1: FL, FR, FC/LFE
+                        L = (s[0] + kC * s[2]) * 0.65f;
+                        R = (s[1] + kC * s[2]) * 0.65f;
+                    } else if (ch == 4) {
+                        // 4.0 / quad: FL, FR, BL, BR
+                        L = (s[0] + kC * s[2]) * 0.65f;
+                        R = (s[1] + kC * s[3]) * 0.65f;
+                    } else if (ch == 5) {
+                        // 5.0: FL, FR, FC, BL, BR
+                        L = (s[0] + kC * s[2] + kC * s[3]) * 0.58f;
+                        R = (s[1] + kC * s[2] + kC * s[4]) * 0.58f;
+                    } else {
+                        float scale = 1.0f / sqrtf((float)ch * 0.5f);
+                        for (int c = 0; c < ch; c++) {
+                            if (c % 2 == 0) L += s[c]; else R += s[c];
+                        }
+                        L *= scale; R *= scale;
+                    }
+                    if (L > 1.0f) L = 1.0f; else if (L < -1.0f) L = -1.0f;
+                    if (R > 1.0f) R = 1.0f; else if (R < -1.0f) R = -1.0f;
+                    downmixBuf[(size_t)i * 2 + 0] = L;
+                    downmixBuf[(size_t)i * 2 + 1] = R;
+                }
+            } else {
+                for (int i = 0; i < n; i++) for (int c = 0; c < outCh; c++)
+                    downmixBuf[(size_t)i * outCh + c] = inter[(size_t)i * ch + (c < ch ? c : ch - 1)];
+            }
+            inter.swap(downmixBuf); ch = outCh;
         }
         { float r = 0.0f; size_t m = (size_t)n * ch; for (size_t i = 0; i < m; i++) r += inter[i] * inter[i];
           rms.store(m ? sqrtf(r / (float)m) : 0.0f); }
@@ -749,25 +808,46 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
     }
 
     void renderMain() {
-        HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        HRESULT hr = hrCo;
         // ★ 音频线程必须比 UI/渲染线程更硬：否则 VSR/4K 渲染抢 CPU 时，线程晚 20ms 才写设备 →
         //   WASAPI 端点已经放空，下一批样本硬接上就是"爆音/不连贯"，而 underruns 计数器看不到（环里还有数据）。
         //   ① timeBeginPeriod(1) 让 sleep_for(1ms) 真按 1ms 粒度醒；② 线程提到 TIME_CRITICAL。
-        //   用 GetProcAddress 取 timeBeginPeriod，避免给引擎加 winmm 链接依赖。
-        static bool s_timerRes = false;
-        if (!s_timerRes) {
-            s_timerRes = true;
-            HMODULE winmm = LoadLibraryA("winmm.dll");
-            if (winmm) {
-                typedef UINT (WINAPI* PFN_TBP)(UINT);
-                auto tbp = (PFN_TBP)GetProcAddress(winmm, "timeBeginPeriod");
-                if (tbp) tbp(1);
-            }
+        //   用 GetProcAddress 取 timeBeginPeriod / timeEndPeriod，退出线程时配对归还系统时钟粒度。
+        typedef UINT (WINAPI* PFN_TP)(UINT);
+        HMODULE winmm = LoadLibraryA("winmm.dll");
+        PFN_TP fnTep = nullptr;
+        bool timerActive = false;
+        if (winmm) {
+            auto tbp = (PFN_TP)GetProcAddress(winmm, "timeBeginPeriod");
+            fnTep = (PFN_TP)GetProcAddress(winmm, "timeEndPeriod");
+            if (tbp && tbp(1) == 0) timerActive = true;
         }
+        WAVEFORMATEX* mix = nullptr;
+        struct RenderGuard {
+            AudioOut* self;
+            WAVEFORMATEX** pMix;
+            HRESULT hrCo;
+            bool* pTimerActive;
+            PFN_TP fnTep;
+            HMODULE winmm;
+            ~RenderGuard() {
+                if (self->ac) self->ac->Stop();
+                if (*pMix) { CoTaskMemFree(*pMix); *pMix = nullptr; }
+                if (self->ev) { CloseHandle(self->ev); self->ev = nullptr; }
+                if (self->rc) { self->rc->Release(); self->rc = nullptr; }
+                if (self->ac) { self->ac->Release(); self->ac = nullptr; }
+                if (self->dev) { self->dev->Release(); self->dev = nullptr; }
+                if (self->en) { self->en->Release(); self->en = nullptr; }
+                if (*pTimerActive && fnTep) { fnTep(1); *pTimerActive = false; }
+                if (winmm) FreeLibrary(winmm);
+                if (SUCCEEDED(hrCo)) CoUninitialize();
+            }
+        } guard{this, &mix, hrCo, &timerActive, fnTep, winmm};
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         auto fail = [&](const char* why) {
             char b[320]; snprintf(b, sizeof(b), "音频: %s（hr=0x%08lX）", why, (unsigned long)hr);
-            info = b; ok = false; rendReady.store(true);
+            setInfo(b); ok = false; rendReady.store(true);
         };
         hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en);
         if (FAILED(hr)) { fail("拿不到音频设备枚举器"); return; }
@@ -801,7 +881,6 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
 
         hr = dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&ac);
         if (FAILED(hr)) { fail("Activate(IAudioClient) 失败"); return; }
-        WAVEFORMATEX* mix = nullptr;
         hr = ac->GetMixFormat(&mix);
         if (FAILED(hr) || !mix) { fail("GetMixFormat 失败"); return; }
         outFloat = (mix->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) ||
@@ -932,7 +1011,7 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
             snprintf(b, sizeof(b), "音频: %dHz %dch %s → 设备[%s] %s %dHz %dch %s 缓冲%u帧(%.1fms)",
                      srcRate, srcCh, decName.c_str(), devName, excl ? "独占(位完美)" : "共享",
                      outRate, outCh, outFloat ? "float32" : "PCM", bufFrames, bufFrames * 1000.0 / outRate);
-            info = b;
+            setInfo(b);
         }
         rendReady.store(true);
 
@@ -960,8 +1039,24 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
             }
 
             if (false) { if (timeouts == 50) dsh_log("音频: 等待设备事件连续超时 50 次（设备没在消费）"); }
-            // ★ 不再用 Stop/Reset/Start 冲设备缓冲，也不再等设备事件（事件驱动在这套多线程环境里会卡死渲染线程 → 静音）
-            if (devFlush.exchange(false)) { }
+            // ★ Seek 后冲掉 WASAPI 端点残留的旧音频（Stop→Reset→Start 快速安全清空缓冲）
+            if (devFlush.exchange(false)) {
+                if (ac) {
+                    ac->Stop();
+                    if (SUCCEEDED(ac->Reset())) {
+                        devMediaUs.store(0);
+                        devSamples.store(0);
+                        lastPad.store(0);
+                    }
+                    ac->Start();
+                }
+                if (rsResetReq.exchange(false)) {
+                    rsPhase = 0.0;
+                    rsTailValid = false;
+                    if (swr) { swr_free(&swr); rsKind = -1; buildResampler(); }
+                }
+                for (int k = 0; k < 4; k++) decodeStep(interBuf, convBuf);
+            }
             UINT32 pad = 0;
             HRESULT hpad = ac->GetCurrentPadding(&pad);
             // ★ 端点里 pad 变少 = 这些样本已经播出去了 → 按比例把它们的媒体时长从"未播"里扣掉
@@ -1016,9 +1111,30 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
                 if (fadeIn && i < 256) g *= (float)i / 256.0f;        // 断点后 ~5ms 渐入
                 for (int c = 0; c < outCh; c++) {
                     float s = tmp[(size_t)i * outCh + c] * g;
-                    if (outFloat) ((float*)p)[(size_t)i * outCh + c] = s;
-                    else if (outBytes == 2) ((short*)p)[(size_t)i * outCh + c] = (short)(s * 32767.0f);
-                    else ((int*)p)[(size_t)i * outCh + c] = (int)(s * 2147483647.0f);
+                    if (outFloat) {
+                        ((float*)p)[(size_t)i * outCh + c] = s;
+                    } else {
+                        // PCM 写入前必须限幅到 [-1, 1]，并用 double 缩放避免 float 2147483647.0f 舍入成 2^31 溢成 INT32_MIN 爆音
+                        if (s > 1.0f) s = 1.0f; else if (s < -1.0f) s = -1.0f;
+                        size_t idx = (size_t)i * outCh + c;
+                        if (outBytes == 2) {
+                            int32_t v = (int32_t)std::llround((double)s * 32767.0);
+                            if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
+                            ((int16_t*)p)[idx] = (int16_t)v;
+                        } else if (outBytes == 3) {
+                            // 24-bit 打包 PCM：严格按 3 字节小端写入，杜绝按 int32 写穿 33% DMA 缓冲
+                            int32_t v = (int32_t)std::llround((double)s * 8388607.0);
+                            if (v > 8388607) v = 8388607; else if (v < -8388608) v = -8388608;
+                            uint8_t* dst = (uint8_t*)p + idx * 3;
+                            dst[0] = (uint8_t)(v & 0xFF);
+                            dst[1] = (uint8_t)((v >> 8) & 0xFF);
+                            dst[2] = (uint8_t)((v >> 16) & 0xFF);
+                        } else {
+                            int64_t v = std::llround((double)s * 2147483647.0);
+                            if (v > 2147483647ll) v = 2147483647ll; else if (v < -2147483648ll) v = -2147483648ll;
+                            ((int32_t*)p)[idx] = (int32_t)v;
+                        }
+                    }
                 }
             }
             rc->ReleaseBuffer(freeN, 0);
@@ -1036,20 +1152,29 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
                 for (UINT32 i = 0; i < freeN; i++)
                     for (int c = 0; c < outCh; c++) {
                         size_t k = (size_t)i * outCh + c;
-                        dmp[k] = outFloat ? ((float*)p)[k]
-                               : (outBytes == 2 ? ((short*)p)[k] / 32767.0f : 0.0f);
+                        if (outFloat) dmp[k] = ((float*)p)[k];
+                        else if (outBytes == 2) dmp[k] = ((int16_t*)p)[k] / 32767.0f;
+                        else if (outBytes == 3) {
+                            const uint8_t* src = (const uint8_t*)p + k * 3;
+                            int32_t v = (int32_t)((uint32_t)src[0] | ((uint32_t)src[1] << 8) | ((uint32_t)src[2] << 16));
+                            if (v & 0x800000) v |= 0xFF000000;
+                            dmp[k] = v / 8388607.0f;
+                        } else {
+                            dmp[k] = (float)(((int32_t*)p)[k] / 2147483647.0);
+                        }
                     }
                 fwrite(dmp.data(), sizeof(float), dmp.size(), dumpFp);
                 if (++dumpFlush >= 20) { dumpFlush = 0; fflush(dumpFp); }
             }
             framesOut.fetch_add(freeN);
-            posUs.store(seekBaseUs + (int64_t)(framesOut.load() * 1000000ull / (uint64_t)outRate));
+            int64_t sb = seekBaseUs.load();
+            posUs.store(sb + (int64_t)(framesOut.load() * 1000000ull / (uint64_t)outRate));
             posUsStampUs.store((int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
             // ★ "已经真正播出"的位置 = 已写入 − 端点里还没放完的(pad)。
             //   拿"已写入"当主时钟会让画面比声音早一个设备缓冲 + 驱动延迟（本机约 22ms + 若干）。
             { uint64_t done = framesOut.load();
               uint64_t played = done > (uint64_t)pad ? done - (uint64_t)pad : 0;
-              playUs.store(seekBaseUs + (int64_t)(played * 1000000ull / (uint64_t)outRate));
+              playUs.store(sb + (int64_t)(played * 1000000ull / (uint64_t)outRate));
               playUsStampUs.store((int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
             int sec = (int)(framesOut.load() / (uint64_t)outRate);
             if (sec > logSec) {
@@ -1062,11 +1187,5 @@ public:   // ★ 倍速接口供引擎调用（原 struct 内部有 private 区�
                 dsh_log(b);
             }
         }
-        ac->Stop();
-        if (ev) { CloseHandle(ev); ev = nullptr; }
-        if (rc) { rc->Release(); rc = nullptr; }
-        if (ac) { ac->Release(); ac = nullptr; }
-        if (dev) { dev->Release(); dev = nullptr; }
-        if (en) { en->Release(); en = nullptr; }
     }
 };

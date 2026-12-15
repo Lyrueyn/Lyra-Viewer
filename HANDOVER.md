@@ -3,7 +3,7 @@
 > 交接对象：GPT-6  
 > 项目位置：`F:\DSH\LocalMediaPlayer-Workspace`  
 > 文档更新时间：2026-12-15  
-> 当前主线版本：**璃鸢镜 3.5.0**（已发布）  
+> 当前主线版本：**璃鸢镜 3.5.1**（已发布）  
 > 项目性质：Windows 本地媒体播放器，自研 C++ 音视频引擎 + WinUI 3 前端 + Python 后端 + 网页扩展系统。
 
 ---
@@ -26,7 +26,7 @@
 
 | 项目 | 版本 | 安装/更新资产 |
 |---|---|---|
-| 主程序 | **v3.5.0** | `LyraViewer-Setup-3.5.0.exe`（安装在用户目录，安装包会安装 .NET 10 Desktop Runtime） |
+| 主程序 | **v3.5.1** | `LyraViewer-Setup-3.5.1.exe`（安装在用户目录，安装包会安装 .NET 10 Desktop Runtime） |
 | EPUB 扩展 | **v0.6.9** | `lyra-ext-epub.zip` |
 | PDF 扩展 | **v0.4.7** | `lyra-ext-pdf.zip` |
 | TXT 扩展 | **v0.1.2** | `lyra-ext-txt.zip` |

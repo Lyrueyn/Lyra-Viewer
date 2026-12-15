@@ -142,8 +142,10 @@ struct DshEngine {
     AVCodecContext* cc=nullptr;
     SwsContext* sws=nullptr;
     int vstream=-1;
-    int vw=0,vh=0,lastW=0,lastH=0;
+    std::atomic<int> vw{0},vh{0};
+    int lastW=0,lastH=0;
     int texW=0,texH=0;          // videoTex 纹理实际尺寸（与媒体尺寸分开，避免 OpenMedia 提前改 vw/vh 导致误判不重建）
+    std::atomic<int64_t> durationMs{0};       // 缓存总时长(ms)，供 UI 线程无锁读取（避免跨线程碰 g.fmt UAF）
     std::atomic<int64_t> seekPendingMs{-1};   // ★ seek 挂起中（已请求未提交）：期间禁止旧帧回写进度
     std::atomic<bool> skipsToClock{false}; // seek 后为真：解码时丢弃目标之前的帧，直接跳到目标
     bool queueFirstAfterSeek=false;        // ★ jump 后第一帧（落点关键帧）照常入队：立刻给画面一帧，别让画面干等
@@ -155,8 +157,11 @@ struct DshEngine {
     int64_t startUs=0;          // PTS 基线（首帧=该帧 pts；续播=上次 pts）
     int64_t renderStartUs=0;    // 墙钟基线（播放起点）
     std::atomic<int64_t> lastPtsUs{0};      // 最近呈现帧的 pts（暂停/续播对齐用；渲染线程写/UI 读 → 原子）
-    bool mediaOpen=false,eof=false;
+    std::atomic<bool> mediaOpen{false},eof{false};
+    bool draining=false;                    // 解码线程私有：av_read_frame EOF 后已发 flush 包，正在排空解码器尾帧
     std::atomic<bool> paused{false};        // 暂停标志（UI 写/渲染读 → 原子）
+    std::atomic<bool> pausedSeekDecode{false}; // 暂停状态下触发 seek：允许解码线程解出目标帧后停住
+    std::atomic<bool> pausedRedraw{false};     // 暂停状态下需要重绘一帧（seek 到帧 / resize）
     std::atomic<bool> previewing{false};    // 预览模式（拖拽中）：Present 不更新提交时间 lastPtsUs，避免进度条闪到关键帧时间
 };
 // ★★ 泄漏式单例：全局对象若带析构函数，会在 DLL 卸载时释放 D3D/COM/FreeType 资源 →
@@ -258,6 +263,7 @@ static const int QMAX=16;   // 解码预取帧数（减小内存；每帧 BGRA ~
 struct QF { std::vector<uint8_t> bg; int w=0,h=0; int64_t ptsUs=0; bool used=false; };
 static QF g_q[QMAX];
 static int g_qWrite=0, g_qCount=0;   // 环形队列：写指针 + 数量
+static std::vector<std::vector<uint8_t>> g_bufPool;   // 帧像素缓冲复用池（在 g_mtx 保护下），消除 4K 每帧 33MB 堆分配/释放
 static int64_t g_originUs=0, g_originPts=0;   // 墙钟起点 + 对应 pts（用于以墙钟推视频位置）
 
 // ===================== ★ A/V 主时钟（倍速支持）状态 =====================
@@ -329,10 +335,34 @@ static int qCap(){
     if(cap > QMAX) cap = QMAX;
     return cap;
 }
+static void bufPoolRecycleLocked(std::vector<uint8_t>&& b){
+    if(b.empty()) return;
+    if((int)g_bufPool.size() < QMAX + 2) g_bufPool.push_back(std::move(b));
+}
+static std::vector<uint8_t> bufPoolTakeLocked(size_t bytes){
+    std::vector<uint8_t> b;
+    while(!g_bufPool.empty()){
+        b = std::move(g_bufPool.back());
+        g_bufPool.pop_back();
+        if(b.capacity() >= bytes) break;
+        b.clear();
+    }
+    if(b.capacity() < bytes + 64) b.reserve(bytes + 64);
+    b.resize(bytes);
+    return b;
+}
+static void qClearLocked(){
+    for(int i=0; i<QMAX; i++){
+        if(!g_q[i].bg.empty()) bufPoolRecycleLocked(std::move(g_q[i].bg));
+        g_q[i].used=false;
+    }
+    g_qCount=0; g_qWrite=0;
+}
 static bool qPush(std::vector<uint8_t>&& bg,int w,int h,int64_t ptsUs){
     int cap = qCap();
     if(g_qCount>=cap) return false;   // ★ 真正背压：满就拒绝，由调用方停止解码；不再静默覆盖最旧帧（会隐藏"满"并造成解码空转）
     QF& e=g_q[g_qWrite];
+    if(!e.bg.empty()) bufPoolRecycleLocked(std::move(e.bg));
     e.bg=std::move(bg); e.w=w; e.h=h; e.ptsUs=ptsUs; e.used=true;
     g_qWrite=(g_qWrite+1)%QMAX; g_qCount++;
     return true;
@@ -341,7 +371,7 @@ static bool qPopOldest(std::vector<uint8_t>& out,int& w,int& h,int64_t& ptsUs){
     if(g_qCount<=0) return false;
     int idx=(g_qWrite-g_qCount+QMAX)%QMAX;
     out=std::move(g_q[idx].bg); w=g_q[idx].w; h=g_q[idx].h; ptsUs=g_q[idx].ptsUs;
-    g_q[idx].used=false; g_q[idx].bg.clear();
+    g_q[idx].used=false;
     g_qCount--; return true;
 }
 // 取队首(最旧)帧的 pts
@@ -357,6 +387,13 @@ static HRESULT compile_shader(const char* src,const char* entry,const char* targ
 
 static void create_gfx(DshEngine& e){
     if(!e.dev) return;   // ★ T6：设备已被判死释放 → 什么都不建（绝不空指针解引用）
+    if(e.vs){ e.vs->Release(); e.vs=nullptr; }
+    if(e.ps){ e.ps->Release(); e.ps=nullptr; }
+    if(e.il){ e.il->Release(); e.il=nullptr; }
+    if(e.psHdr){ e.psHdr->Release(); e.psHdr=nullptr; }
+    if(e.hdrCb){ e.hdrCb->Release(); e.hdrCb=nullptr; }
+    if(e.samp){ e.samp->Release(); e.samp=nullptr; }
+    if(e.vb){ e.vb->Release(); e.vb=nullptr; }
     // 全屏四边形：VS + 两个 PS（SDR 直通 / HDR→SDR 色调映射）。源码在 video_shaders.h（与离屏验证共用）
     const char* vsSrc = kVsSrc;
     const char* psSrc = kPsSdrSrc;
@@ -554,7 +591,7 @@ static bool vsr_prepare(){
         }
         g_vsr.outSrv=g_vsr.pOutSrv();
         g_vsr.dev=g.dev; g_vsr.outW=tw; g_vsr.outH=th; g_vsr.ready=1;
-        char b[220]; snprintf(b,sizeof(b),"RTX VSR: 已初始化 %dx%d → %dx%d（质量 %d）",g.vw,g.vh,tw,th,g_vsr.quality);
+        char b[220]; snprintf(b,sizeof(b),"RTX VSR: 已初始化 %dx%d → %dx%d（质量 %d）",g.vw.load(),g.vh.load(),tw,th,g_vsr.quality);
         dsh_log(b);
     }
     return g_vsr.ready!=0;
@@ -566,9 +603,10 @@ static void vsr_eval_frame(ID3D11Texture2D* tex,int w,int h){
     static double s_ms=0; static int s_n=0;
     auto t0=std::chrono::steady_clock::now();
     int ok=g_vsr.pEval((void*)tex,w,h,g_vsr.outW,g_vsr.outH,g_vsr.quality)?1:0;
-    s_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count(); s_n++;
+    (void)ok;
+    s_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
     if(++s_n>=120){
-        char b[220]; snprintf(b,sizeof(b),"[性能] RTX VSR: 近 %d 帧均 %.2f ms/帧（%dx%d→%dx%d 质量%d）",s_n,s_ms/s_n,g.vw,g.vh,g_vsr.outW,g_vsr.outH,g_vsr.quality);
+        char b[220]; snprintf(b,sizeof(b),"[性能] RTX VSR: 近 %d 帧均 %.2f ms/帧（%dx%d→%dx%d 质量%d）",s_n,s_ms/s_n,g.vw.load(),g.vh.load(),g_vsr.outW,g_vsr.outH,g_vsr.quality);
         dsh_log(b); s_ms=0; s_n=0;
     }
 }
@@ -590,7 +628,7 @@ static bool vsr_process_cpu(const uint8_t* in,int inW,int inH,const uint8_t** ou
         s_ms+=ms;
         if(++s_n>=120){
             char b[240]; snprintf(b,sizeof(b),"[性能] RTX VSR(Vulkan路径 CPU回读): 近 %d 帧均 %.2f ms/帧（%dx%d→%dx%d 质量%d）",
-                s_n,s_ms/s_n,g.vw,g.vh,g_vsr.outW,g_vsr.outH,g_vsr.quality);
+                s_n,s_ms/s_n,g.vw.load(),g.vh.load(),g_vsr.outW,g_vsr.outH,g_vsr.quality);
             dsh_log(b); s_ms=0; s_n=0;
         }
         *out=g_vsr.cpuBuf.data(); outW=g_vsr.outW; outH=g_vsr.outH; outStride=g_vsr.outW*4;
@@ -616,7 +654,7 @@ static void vsr_redraw_once(){
             }
         }
         if(g.vk.uploadFrame(up,upW,upH,upStride,hdr10) &&
-           g.vk.render(0.0f, g.hdrPeak.load(),g.toneBoost,g.hdrDither,sx,sy,ox,oy)){
+           g.vk.render(hdr10 ? (g.hdrOut ? 2.0f : 1.0f) : 0.0f, g.hdrPeak.load(),g.toneBoost,g.hdrDither,sx,sy,ox,oy)){
             g.vkHasFrame=true;
         }
     } else if(g.ctx && g.videoTex && !g.lastFrame.empty()
@@ -685,10 +723,13 @@ static void draw_frame(DshEngine& e,int vw,int vh){
     // letterbox 视频四边形（只画视频）
     // HDR 内容 → 用 HDR→SDR 着色器（PQ EOTF + BT.2390 + bt2020→bt709 + sRGB + 抖动）；SDR 保持原直通着色器
     bool useHdr = e.hdr.load() && e.psHdr && e.hdrCb;
-    // ★ RTX VSR：开启且就绪时，视频 quad 采样 VSR 输出纹理（它已按同一宽高比放大到目标分辨率）
+    // ★ RTX VSR：开启且就绪时，视频 quad 采样 VSR 输出纹理（使用 try_to_lock 持 g_vsrMtx 防跨线程竞态且不阻塞 UI）
     ID3D11ShaderResourceView* vidSrv = e.videoSrv;
-    if(!useHdr && g_vsr.enabled && g_vsr.ready && g_vsr.outSrv)
-        vidSrv = (ID3D11ShaderResourceView*)g_vsr.outSrv;
+    std::unique_lock<std::recursive_mutex> vsrLk(g_vsrMtx, std::defer_lock);
+    if(!useHdr && !g_vsrBusy.load() && vsrLk.try_lock()){
+        if(g_vsr.enabled && g_vsr.ready && g_vsr.outSrv)
+            vidSrv = (ID3D11ShaderResourceView*)g_vsr.outSrv;
+    }
     e.ctx->PSSetShader(useHdr ? e.psHdr : e.ps, nullptr, 0);
     if(useHdr){
         float cb[8] = { e.hdrPeak.load(), e.toneBoost, 1000.0f, e.hdrDither,
@@ -1102,21 +1143,44 @@ static double dsh_clock_ms_double();
 //   声明放在这个 extern "C" 块里 —— 与定义同链接，否则 GCC 报 conflicting declaration with 'C' linkage。
 static bool dsh_gpu_try_once(const char* tag);
 
-// 显示器当前是否处于 Windows HDR（高级色彩）模式：输出的色彩空间为 HDR10(PQ/BT.2020) 才算
+// 定位播放器窗口所在的显示器（多屏场景下避免"副屏开 HDR 就向 SDR 主屏送 PQ 信号"）
+static HMONITOR dsh_target_monitor(){
+    HWND hw = GetActiveWindow();
+    if(!hw){
+        HWND fg = GetForegroundWindow();
+        DWORD pid = 0;
+        if(fg){ GetWindowThreadProcessId(fg, &pid); if(pid == GetCurrentProcessId()) hw = fg; }
+    }
+    if(hw) return MonitorFromWindow(hw, MONITOR_DEFAULTTOPRIMARY);
+    POINT pt{0, 0};
+    return MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+}
+
+// 显示器当前是否处于 Windows HDR（高级色彩）模式：只查播放器所在显示器（输出的色彩空间为 HDR10(PQ/BT.2020) 才算）
 static bool dsh_display_is_hdr(){
     IDXGIFactory1* fac=nullptr;
     if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&fac)))||!fac) return false;
-    bool hdr=false;
-    for(UINT ai=0; !hdr; ai++){
+    HMONITOR targetMon = dsh_target_monitor();
+    bool matchedMon = false;
+    bool targetHdr = false;
+    bool anyHdr = false;
+    for(UINT ai=0; !matchedMon; ai++){
         IDXGIAdapter1* ad=nullptr;
         if(fac->EnumAdapters1(ai,&ad)==DXGI_ERROR_NOT_FOUND) break;
-        for(UINT oi=0; !hdr; oi++){
+        for(UINT oi=0; !matchedMon; oi++){
             IDXGIOutput* out=nullptr;
             if(ad->EnumOutputs(oi,&out)==DXGI_ERROR_NOT_FOUND) break;
             IDXGIOutput6* o6=nullptr;
             if(SUCCEEDED(out->QueryInterface(__uuidof(IDXGIOutput6),(void**)&o6)) && o6){
                 DXGI_OUTPUT_DESC1 d1{};
-                if(SUCCEEDED(o6->GetDesc1(&d1)) && d1.ColorSpace==DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) hdr=true;
+                if(SUCCEEDED(o6->GetDesc1(&d1))){
+                    bool isHdr = (d1.ColorSpace==DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+                    if(isHdr) anyHdr = true;
+                    if(targetMon && d1.Monitor == targetMon){
+                        matchedMon = true;
+                        targetHdr = isHdr;
+                    }
+                }
                 o6->Release();
             }
             out->Release();
@@ -1124,7 +1188,7 @@ static bool dsh_display_is_hdr(){
         ad->Release();
     }
     fac->Release();
-    return hdr;
+    return matchedMon ? targetHdr : anyHdr;
 }
 
 // 查系统的 SDR 白场亮度(nit)：HDR 模式下显示 SDR 内容（弹幕/桌面）所用的白场。
@@ -1905,8 +1969,9 @@ __declspec(dllexport) int WINAPI DshEngine_GetExclusiveActive(void){
 // 诊断：把音频状态写进 buf（返回写入长度）。用于确认"有没有声音、写到第几帧、电平多少"
 __declspec(dllexport) int  WINAPI DshEngine_GetAudioInfo(char* buf,int n){
     if(!buf || n<=0) return 0;
+    std::string ainfo = g_audio.getInfo();
     int w=snprintf(buf,n,"%s | 已写 %llu 帧 | 位置 %.0f ms | RMS %.4f | 音量 %.2f%s",
-        g_audio.info.c_str(),(unsigned long long)g_audio.framesOut.load(),
+        ainfo.c_str(),(unsigned long long)g_audio.framesOut.load(),
         (double)g_audio.posUs.load()/1000.0,(double)g_audio.rms.load(),
         (double)g_audio.volume.load(),g_audio.mute.load()?" (静音)":"");
     return w<0?0:(w<n?w:n-1);
@@ -1984,9 +2049,16 @@ __declspec(dllexport) int WINAPI DshEngine_GetDanmakuLayout(float* xs, float* ys
         std::vector<float> ysv; ysv.reserve(n);
         std::vector<unsigned> colsv; colsv.reserve(n);
         for (auto& a : act) {
-            double exact = a.x + a.xAccum;            // 精确位置 + 上帧残留
-            double snapped = std::lround(exact);       // 就近取整到整数像素
-            a.xAccum = exact - snapped;                // 保留残差到下帧
+            double snapped;
+            if (a.mode == dmlanes::TYPE_FIX_TOP || a.mode == dmlanes::TYPE_FIX_BOTTOM) {
+                // 固定居中弹幕不做 xAccum 误差扩散（否则 .5 像素会在相邻两像素间 60Hz 来回 1px 抖动）
+                snapped = std::lround(a.x);
+                a.xAccum = 0.0;
+            } else {
+                double exact = a.x + a.xAccum;            // 精确位置 + 上帧残留
+                snapped = std::lround(exact);             // 就近取整到整数像素
+                a.xAccum = exact - snapped;               // 保留残差到下帧
+            }
             wtexts.push_back(a.text.c_str());
             xsv.push_back((float)snapped);
             ysv.push_back((float)std::lround(a.y));
@@ -2000,16 +2072,10 @@ __declspec(dllexport) int WINAPI DshEngine_GetDanmakuLayout(float* xs, float* ys
     static int tcnt=0; if ((++tcnt % 60) == 0) { char b[200]; snprintf(b,sizeof(b),"DM: TICK clock=%ld active=%d all=%zu first=%ld",(long)clockMs,n,g_dm.Total(),(long)g_dm.FirstTime()); dsh_log(b); }
     return n;
 }
-// 总时长（毫秒，供进度条用）
+// 总时长（毫秒，供进度条用）—— 读取原子缓存，绝不在 UI 线程无锁解引用 g.fmt
 __declspec(dllexport) int64_t WINAPI DshEngine_GetDurationMs(){
-    if(!g_mediaLoaded.load()||!g.fmt) return 0;
-    if(g.fmt->duration>0) return g.fmt->duration/1000;   // AV_TIME_BASE 微秒 → 毫秒
-    if(g.vstream>=0 && g.fmt->streams[g.vstream]){
-        AVStream* st=g.fmt->streams[g.vstream];
-        if(st->duration>0) return av_rescale_q(st->duration, st->time_base, AV_TIME_BASE_Q)/1000;
-        if(st->nb_frames>0 && st->avg_frame_rate.num>0) return (int64_t)((double)st->nb_frames * st->avg_frame_rate.den / st->avg_frame_rate.num * 1000.0);
-    }
-    return 0;
+    if(!g_mediaLoaded.load()) return 0;
+    return g.durationMs.load();
 }
 // 预览 seek（拖拽时）：显示关键帧快速预览，不改提交进度（Present 也不更新 lastPtsUs）；合并最新（丢弃旧请求）
 __declspec(dllexport) void WINAPI DshEngine_SeekPreview(int64_t ms){
@@ -2029,7 +2095,7 @@ __declspec(dllexport) void WINAPI DshEngine_SeekJump(int64_t ms){
     g.lastPtsUs.store(targetUs);   // 立即把提交时间设为目标 → 进度条马上跟到目标，不闪
     // ★ 立刻清空帧队列：否则解码线程处理 seek 之前，队列里还压着"旧位置"的帧，
     //   呈现线程弹出后会按"只允许前进"把进度写回旧值 → 视觉上就是"先闪回旧位置再跳过去"。
-    { std::lock_guard<std::mutex> lk(g_mtx); g_qCount=0; g_qWrite=0; }
+    { std::lock_guard<std::mutex> lk(g_mtx); qClearLocked(); }
     g.seekPendingMs.store(ms);
     // ★ 重置弹幕引擎到目标时间：seek 后让该位置起弹幕重新出生（往后/往前 seek 都有弹幕，不会一次性/往前没弹幕）
     g_dm.ResetTo((long)ms);
@@ -2049,13 +2115,13 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
     if(g.fmt){ avformat_close_input(&g.fmt); g.fmt=nullptr; }
     if(g.sws){ sws_freeContext(g.sws); g.sws=nullptr; }
     if(g.cc){ avcodec_free_context(&g.cc); g.cc=nullptr; }
-    if(avformat_open_input(&g.fmt,path.c_str(),nullptr,nullptr)<0){ g.mediaOpen=false; g_mediaLoaded.store(false); return; }
-    if(avformat_find_stream_info(g.fmt,nullptr)<0){ g.mediaOpen=false; g_mediaLoaded.store(false); return; }
+    if(avformat_open_input(&g.fmt,path.c_str(),nullptr,nullptr)<0){ g.mediaOpen.store(false); g.durationMs.store(0); g_mediaLoaded.store(false); return; }
+    if(avformat_find_stream_info(g.fmt,nullptr)<0){ g.mediaOpen.store(false); g.durationMs.store(0); g_mediaLoaded.store(false); return; }
     int vs=-1; for(unsigned i=0;i<g.fmt->nb_streams;i++) if(g.fmt->streams[i]->codecpar->codec_type==AVMEDIA_TYPE_VIDEO){ vs=(int)i; break; }
-    if(vs<0){ g.mediaOpen=false; g_mediaLoaded.store(false); return; }
+    if(vs<0){ g.mediaOpen.store(false); g.durationMs.store(0); g_mediaLoaded.store(false); return; }
     AVCodecParameters* par=g.fmt->streams[vs]->codecpar;
     const AVCodec* codec=avcodec_find_decoder(par->codec_id);
-    if(!codec){ g.mediaOpen=false; g_mediaLoaded.store(false); return; }
+    if(!codec){ g.mediaOpen.store(false); g.durationMs.store(0); g_mediaLoaded.store(false); return; }
     g.cc=avcodec_alloc_context3(codec); avcodec_parameters_to_context(g.cc,par);
     // ★ 显式开多线程解码：之前用 FFmpeg 默认，实测拿到 thread_count=1（单线程）→ 4K HEVC 只有 26fps，
     //   后果：①4K 播放卡在实时边缘 ②seek 追赶一个 GOP 要 1~3 秒。
@@ -2067,11 +2133,25 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
         g.cc->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
         if (const char* tc = getenv("DSH_DEC_THREADS")) { int v = atoi(tc); if (v > 0) g.cc->thread_count = v; }
     }
-    if(avcodec_open2(g.cc,codec,nullptr)<0){ g.mediaOpen=false; g_mediaLoaded.store(false); return; }
+    if(avcodec_open2(g.cc,codec,nullptr)<0){ g.mediaOpen.store(false); g.durationMs.store(0); g_mediaLoaded.store(false); return; }
     { char b[280]; snprintf(b,sizeof(b),"解码器: %s threads=%d active_type=%d caps=0x%X pix=%d",
         codec->name, g.cc->thread_count, g.cc->active_thread_type, (unsigned)codec->capabilities, (int)g.cc->pix_fmt);
       dsh_log(b); }
-    g.vstream=vs; g.vw=par->width; g.vh=par->height;
+    int oldVw = g.vw.load(), oldVh = g.vh.load();
+    g.vstream=vs; g.vw.store(par->width); g.vh.store(par->height);
+    if(oldVw != par->width || oldVh != par->height) g_bufPool.clear();
+    // 缓存总时长(ms)到原子变量，UI 线程 DshEngine_GetDurationMs 不再无锁碰 g.fmt
+    {
+        int64_t durMs = 0;
+        if(g.fmt->duration > 0) durMs = g.fmt->duration / 1000;
+        else if(g.fmt->streams[vs]){
+            AVStream* st = g.fmt->streams[vs];
+            if(st->duration > 0) durMs = av_rescale_q(st->duration, st->time_base, AV_TIME_BASE_Q) / 1000;
+            else if(st->nb_frames > 0 && st->avg_frame_rate.num > 0)
+                durMs = (int64_t)((double)st->nb_frames * st->avg_frame_rate.den / st->avg_frame_rate.num * 1000.0);
+        }
+        g.durationMs.store(durMs);
+    }
     // ★ 音频：自己开一个 demuxer（只解音频流），与视频线程彻底解耦
     //   —— v2 靠视频线程顺带投音频包，视频帧队列一满/暂停就断供（实测：环内 0 帧、静音）
     {
@@ -2083,8 +2163,8 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
         if(g_speedReq != 1.0f){ char b[120]; snprintf(b,sizeof(b),"倍速: 本片沿用 %.2fx（atempo 由音频线程首帧建图）", (double)g_speedReq); dsh_log(b); }
         bool noAudio=false; { const char* e=getenv("DSH_NO_AUDIO"); noAudio = (e && e[0]=='1'); }   // 隔离用：DSH_NO_AUDIO=1 不开音频
         if(noAudio) dsh_log("音频: 未启用（DSH_NO_AUDIO=1）");
-        else if(g_audio.openFile(path,0)) dsh_log(g_audio.info.c_str());
-        else dsh_log((std::string("音频: 未启用（") + g_audio.info + "）").c_str());
+        else if(g_audio.openFile(path,0)) dsh_log(g_audio.getInfo().c_str());
+        else dsh_log((std::string("音频: 未启用（") + g_audio.getInfo() + "）").c_str());
     }
     // ---- HDR 检测：PQ(SMPTE2084)+BT.2020 10bit → 走 HDR→SDR 色调映射；其余保持原 SDR 直通路径 ----
     g.hdrInfo = dsh_detect_hdr(g.cc);
@@ -2094,10 +2174,12 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
     g.metaPeak=-1.0f;        // 新片要重新写 HDR 元数据
     if(const char* tb=getenv("DSH_TONE_BOOST")){ float v=(float)atof(tb); if(v>0.1f) g.toneBoost=v; }
     if(const char* td=getenv("DSH_HDR_DITHER")){ float v=(float)atof(td); if(v>=0.0f) g.hdrDither=v; }
-    g.sws=dsh_create_sws(g.vw,g.vh,g.cc->pix_fmt,g.hdrInfo);
-    if(!g.sws) g.sws=sws_getContext(g.vw,g.vh,g.cc->pix_fmt,g.vw,g.vh,AV_PIX_FMT_BGRA,SWS_BILINEAR,nullptr,nullptr,nullptr);
-    ensure_video_tex(g,g.vw,g.vh);
-    g.mediaOpen=true; g.eof=false; g.paused.store(false); g.lastPtsUs.store(0);
+    int vwCur = g.vw.load(), vhCur = g.vh.load();
+    g.sws=dsh_create_sws(vwCur,vhCur,g.cc->pix_fmt,g.hdrInfo);
+    if(!g.sws) g.sws=sws_getContext(vwCur,vhCur,g.cc->pix_fmt,vwCur,vhCur,AV_PIX_FMT_BGRA,SWS_BILINEAR,nullptr,nullptr,nullptr);
+    // ★ 不再在解码线程调用 ensure_video_tex()（D3D11 纹理释放/重建统一下沉到 UI 线程 Present，彻底消除跨线程 UAF）
+    g.mediaOpen.store(true); g.eof.store(false); g.draining=false; g.paused.store(false);
+    g.pausedSeekDecode.store(false); g.pausedRedraw.store(false); g.lastPtsUs.store(0);
     // ★ T23①：换片 = 新一次"从这里开始应该有新帧"→ 看门狗重新武装（这样"加载了却一直没出帧"也能被抓到）
     dsh_freeze_watchdog_reset(true);
     // ★ 换片必须清掉"拖拽预览中 / seek 挂起中"这两个标志：
@@ -2124,7 +2206,7 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
     //   ★ 只清 2/3，绝不能清 1（load）—— 否则会在"打开新视频"的过程中把新请求丢掉。
     { int rt = g_reqType.load();
       if(rt == 2 || rt == 3){ g_reqType.store(0); g_reqPts.store(0); dsh_log("换片：丢弃上一个视频遗留的 seek 请求"); } }
-    g.startUs=-1; g_qCount=0; g_qWrite=0; g_originUs=0; g_originPts=0;
+    g.startUs=-1; qClearLocked(); g_originUs=0; g_originPts=0;
     // ★ OpenMediaAt：加载完立刻定位到 startMs，而不是先出 0ms 帧再让前端轮询 SeekJump。
     //   关键：queueFirstAfterSeek=false + skipsToClock=true，落点之前的帧直接丢弃，绝不先上屏。
     int64_t startUs = startMs * 1000;
@@ -2134,12 +2216,13 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
         if(startUs > durUs - 1000000) startUs = durUs - 1000000;   // 留 1s 余量，避免刚开就 EOF
         if(startUs < 0) startUs = 0;
         int64_t ts = av_rescale_q(startUs, AV_TIME_BASE_Q, g.fmt->streams[g.vstream]->time_base);
-        int sr = avformat_seek_file(g.fmt, g.vstream, INT64_MIN, ts, INT64_MAX, 0);
+        int sr = avformat_seek_file(g.fmt, g.vstream, INT64_MIN, ts, ts, 0);
+        if(sr < 0) sr = avformat_seek_file(g.fmt, g.vstream, INT64_MIN, ts, INT64_MAX, 0);
         if(sr >= 0){
             avcodec_flush_buffers(g.cc);
-            g_qCount=0; g_qWrite=0;
+            qClearLocked();
             g.lastPtsUs.store(startUs);
-            g.eof=false;
+            g.eof.store(false); g.draining=false;
             g.skipsToClock.store(true);
             g.seekTargetUs=startUs; g.seekSkipN=0;
             g.seekStamp=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -2158,15 +2241,15 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
     if(!startSeeked) dsh_clock_anchor_to(0, "换片", 2000, false);
     g_mediaLoaded.store(true);
     { char b[240]; snprintf(b,sizeof(b),"LoadMedia ok %dx%d codec=%s depth=%d trc=%d prim=%d space=%d range=%s hdr=%d",
-        g.vw,g.vh,codec->name,g.hdrInfo.depth,g.hdrInfo.trc,g.hdrInfo.prim,g.hdrInfo.space,g.hdrInfo.rangeName,(int)g.hdrInfo.hdr); dsh_log(b); }
+        vwCur,vhCur,codec->name,g.hdrInfo.depth,g.hdrInfo.trc,g.hdrInfo.prim,g.hdrInfo.space,g.hdrInfo.rangeName,(int)g.hdrInfo.hdr); dsh_log(b); }
     // ★ T9：LoadMedia 关键步骤日志（每条都带 tick）——下次白屏能一眼看出卡在哪一步。
     //   尺寸变化会连锁触发：视频纹理 → Vulkan 共享目标(重建+重新导入句柄) → 弹幕层；交换链由 wantSwap/HDR 决定。
     {
         char b[300]; snprintf(b,sizeof(b),
             "LoadMedia 步骤[t=%llu] 新解码器 ✔ %dx%d pix=%d → 待重建：视频纹理=%s Vulkan共享目标=%s 弹幕层=%s 交换链=%s（尺寸=%dx%d vkOn=%d）",
-            (unsigned long long)GetTickCount64(), g.vw, g.vh, (int)g.hdrInfo.depth,
-            (g.texW!=g.vw||g.texH!=g.vh)?"要（尺寸变了）":"复用（尺寸相同）",
-            ((g.vkTargetTex==nullptr)||(g.texW!=g.vw||g.texH!=g.vh))?"要（重建+重新导入句柄）":"复用",
+            (unsigned long long)GetTickCount64(), vwCur, vhCur, (int)g.hdrInfo.depth,
+            (g.texW!=vwCur||g.texH!=vhCur)?"要（UI线程延后重建）":"复用（尺寸相同）",
+            ((g.vkTargetTex==nullptr)||(g.texW!=vwCur||g.texH!=vhCur))?"要（重建+重新导入句柄）":"复用",
             (g.dmW!=g.w||g.dmH!=g.h)?"要（层尺寸变了）":"复用",
             g.wantSwap.load()?"要（HDR 切换请求）":"复用", g.w, g.h, g.vkOn?1:0);
         dsh_log(b);
@@ -2181,26 +2264,29 @@ static void LoadMedia(const std::string& path, int64_t startMs = 0){
 // 处理 seek（preview 模式显示关键帧快速预览；jump 模式精确跳到目标）
 static void DoSeek2(int64_t targetUs, bool preview){
     std::lock_guard<std::mutex> lk(g_mtx);
-    if(!g.mediaOpen||!g.fmt||!g.cc) return;
+    if(!g.mediaOpen.load()||!g.fmt||!g.cc) return;
     if(targetUs<0) targetUs=0;
     // ★ 计时起点放在真正做 seek 之前：这样 Present 里的 "seek->show" 才是"请求到出画面"的完整耗时
     g.seekStamp=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     int64_t ts=av_rescale_q(targetUs,AV_TIME_BASE_Q,g.fmt->streams[g.vstream]->time_base);
-    avformat_seek_file(g.fmt,g.vstream,INT64_MIN,ts,INT64_MAX,0);
+    // max_ts=ts 保证落点关键帧 <= targetUs，绝不越过目标；仅在早于首个关键帧失败时兜底 INT64_MAX
+    if(avformat_seek_file(g.fmt,g.vstream,INT64_MIN,ts,ts,0)<0)
+        avformat_seek_file(g.fmt,g.vstream,INT64_MIN,ts,INT64_MAX,0);
     avcodec_flush_buffers(g.cc);
-    g_qCount=0; g_qWrite=0;
+    qClearLocked();
     g_originPts=targetUs;
     g_originUs=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     g.lastPtsUs.store(preview?g.lastPtsUs.load():targetUs);   // 预览不改提交进度；跳转才提交
-    g.eof=false; g.skipsToClock.store(!preview);   // 预览=显示关键帧（不跳）；跳转=跳到目标
+    g.eof.store(false); g.draining=false; g.skipsToClock.store(!preview);   // 预览=显示关键帧（不跳）；跳转=跳到目标
     g.seekTargetUs=targetUs; g.seekSkipN=0; g.seekCatchT0=g.seekStamp;
     g.seekPendingMs.store(-1);   // 已提交，解除"禁止旧帧回写"
+    if(g.paused.load()) g.pausedSeekDecode.store(true);   // 暂停状态下 seek：允许解码线程追出目标帧并立刻刷新画面
     g_audio.flush(targetUs);     // ★ 音频跟着 seek（清包队列+冲解码器+复位设备缓冲，不重建 COM）
     // ★ A/V 主时钟锚到 seek 目标：时钟立刻跟到目标，且 1.5s 内不受"T1 的 fedMediaUs 还没刷新"影响
     //   （否则会先被拽回旧位置、再被拽回来 = 两次大跳变，弹幕还会一次性爆发）。
     //   preview（拖拽预览）静默重锚：一次拖拽 12 次/秒，不能刷日志。
     dsh_clock_anchor_to(targetUs, preview?"seek preview":"seek", 1500, preview);
-    g.queueFirstAfterSeek=!preview;   // jump：落点帧先入队显示（preview 本来就显示落点）
+    g.queueFirstAfterSeek=!preview && !g.paused.load();   // 暂停时 jump 直接追到精确帧再上屏；播放时落点帧先入队显示
     { char b[128]; snprintf(b,sizeof(b),"seek %s %lld ms",preview?"prev":"jump",(long long)(targetUs/1000)); dsh_log(b); }
 }
 
@@ -2235,15 +2321,12 @@ static void DecodeLoop(){
 }
 // 解码入队（后台线程调用）
 static void DecodeAhead(){
-    if(!g.mediaOpen||!g.cc) return;
-    if(g.paused.load()) return;
-    int w=g.vw,h=g.vh;
+    if(!g.mediaOpen.load()||!g.cc) return;
+    bool pausedSingle = g.paused.load();
+    if(pausedSingle && !g.pausedSeekDecode.load()) return;
+    int w=g.vw.load(), h=g.vh.load();
+    if(w<=0 || h<=0) return;
     static AVFrame* fr=nullptr; if(!fr) fr=av_frame_alloc();
-    static AVFrame* rgba=nullptr;
-    if(!rgba || rgba->width!=w || rgba->height!=h){
-        if(rgba) av_frame_free(&rgba);
-        rgba=av_frame_alloc(); rgba->format=AV_PIX_FMT_BGRA; rgba->width=w; rgba->height=h; av_frame_get_buffer(rgba,1);
-    }
     static AVPacket* pkt=nullptr; if(!pkt) pkt=av_packet_alloc();
     int64_t nowUs=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     // ★ 视频呈现节拍 = **A/V 主时钟**（dsh_clock_ms_double：音频单调锚 + 墙钟插值 × 倍速）。
@@ -2254,11 +2337,13 @@ static void DecodeAhead(){
     int64_t clockUs = (int64_t)(dsh_clock_ms_double()*1000.0);
     for(int guard=0; guard<300; guard++){
         { std::lock_guard<std::mutex> lk(g_mtx); if(g_qCount>=qCap()) break; }
-        if(g.eof) break;
+        if(g.eof.load()){ if(pausedSingle) g.pausedSeekDecode.store(false); break; }
         int rr=avcodec_receive_frame(g.cc,fr);
         if(rr==0){
             int64_t ts=(fr->pts!=AV_NOPTS_VALUE)?fr->pts:fr->best_effort_timestamp;
-            int64_t ptsUs=av_rescale_q(ts,g.fmt->streams[g.vstream]->time_base,AV_TIME_BASE_Q);
+            int64_t ptsUs=(ts!=AV_NOPTS_VALUE)
+                ? av_rescale_q(ts,g.fmt->streams[g.vstream]->time_base,AV_TIME_BASE_Q)
+                : g.lastPtsUs.load();
             bool skip;
             { std::lock_guard<std::mutex> lk(g_mtx);
               // ★ 追赶期间以 **seek 目标** 为界限，而不是会随实时推进的 clock：
@@ -2295,10 +2380,11 @@ static void DecodeAhead(){
                     g.seekSkipN,g.seekCatchT0? (double)(nowU2-g.seekCatchT0)/1000.0 : 0.0);
                 dsh_log(b); g.seekSkipN=0;
                 // ★ 追赶期间 clock 已经跑到了"目标之后"，若不重新锚定，画面会**跳过刚追上的那段时间**（跳内容）。
-                //   这里把时钟锚到目标帧：从用户点的位置开始正常 1x 播放。
+                //   这里同时重锚墙钟回落与 A/V 主时钟（锁外调用 dsh_clock_anchor_to 严守锁序），消除长 GOP 追帧后 1~3s 失步。
                 { std::lock_guard<std::mutex> lk(g_mtx);
                   g_originPts=ptsUs;
                   g_originUs=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+                dsh_clock_anchor_to(ptsUs, "seek-catchup", 1000, true);
             }
             // HDR：读 HDR10 静态元数据里的内容峰值 MaxCLL，作为 BT.2390 的白场
             //（低峰值内容用内容峰值当白场才不偏暗 —— 老线踩过的坑）
@@ -2312,9 +2398,12 @@ static void DecodeAhead(){
                     }
                 }
             }
-            sws_scale(g.sws,(const uint8_t**)fr->data,fr->linesize,0,h,rgba->data,rgba->linesize);
-            std::vector<uint8_t> buf((size_t)w*h*4);
-            for(int y=0;y<h;y++) memcpy(&buf[(size_t)y*w*4], rgba->data[0]+(size_t)y*rgba->linesize[0], (size_t)w*4);
+            // 从缓冲池取复用帧缓冲，sws_scale 直接写入目标缓冲，消除 4K 每帧 33MB 堆分配 + 33MB memcpy
+            std::vector<uint8_t> buf;
+            { std::lock_guard<std::mutex> lk(g_mtx); buf = bufPoolTakeLocked((size_t)w * (size_t)h * 4); }
+            uint8_t* dstSlice[4] = { buf.data(), nullptr, nullptr, nullptr };
+            int dstStride[4] = { w * 4, 0, 0, 0 };
+            sws_scale(g.sws,(const uint8_t**)fr->data,fr->linesize,0,h,dstSlice,dstStride);
             if(g.seekStamp!=0){
                 int64_t nowU=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                 char b[200]; snprintf(b,sizeof(b),"seek 完成：丢弃 %d 帧、解码耗时 %.0f ms",
@@ -2322,15 +2411,40 @@ static void DecodeAhead(){
                 dsh_log(b); g.seekSkipN=0;   // ★ 只清帧计数：seekStamp 留给 Present，seekCatchT0 留给追赶计时
             }
             bool pushed = false;
-            { std::lock_guard<std::mutex> lk(g_mtx); pushed = qPush(std::move(buf), w, h, ptsUs); }
+            { std::lock_guard<std::mutex> lk(g_mtx);
+              pushed = qPush(std::move(buf), w, h, ptsUs);
+              if(!pushed) bufPoolRecycleLocked(std::move(buf)); }
             av_frame_unref(fr);
+            if(pausedSingle && pushed){
+                g.pausedSeekDecode.store(false);
+                g.pausedRedraw.store(true);
+                break;
+            }
             if(!pushed) break;
         } else if(rr==AVERROR(EAGAIN)){
+            if(g.draining){
+                g.eof.store(true);
+                if(pausedSingle){ g.pausedSeekDecode.store(false); g.pausedRedraw.store(true); }
+                break;
+            }
             int r=av_read_frame(g.fmt,pkt);
-            if(r<0){ g.eof=true; break; }
+            if(r<0){
+                // EOF 时发 flush 包排空帧多线程解码器内残留的 8~20 帧尾帧，避免片尾提前截断 0.5~1s
+                g.draining = true;
+                if(avcodec_send_packet(g.cc, nullptr) < 0){
+                    g.eof.store(true);
+                    if(pausedSingle){ g.pausedSeekDecode.store(false); g.pausedRedraw.store(true); }
+                    break;
+                }
+                continue;
+            }
             if(pkt->stream_index==g.vstream) avcodec_send_packet(g.cc,pkt);
             // （音频自带 demuxer，不再需要从视频线程投包 ✔）
             av_packet_unref(pkt);
+        } else if(rr==AVERROR_EOF){
+            g.eof.store(true);
+            if(pausedSingle){ g.pausedSeekDecode.store(false); g.pausedRedraw.store(true); }
+            break;
         } else break;
     }
 }
@@ -2361,8 +2475,23 @@ static bool dsh_rebuild_device(){
         g.needReupload = true;
         if(wasUsingVulkan) dsh_log("★ 重建：已作废 Vulkan 互操作（共享纹理/导入句柄/导入内存）→ 下一步会重新创建+重新导入");
     }
+    // 释放全部挂在旧死设备上的 D3D11 着色器/状态/缓冲（防止重建后继续绑定旧设备 COM 指针触发连续二次设备丢失）
+    if(g.vs){ g.vs->Release(); g.vs=nullptr; }
+    if(g.ps){ g.ps->Release(); g.ps=nullptr; }
+    if(g.psHdr){ g.psHdr->Release(); g.psHdr=nullptr; }
+    if(g.hdrCb){ g.hdrCb->Release(); g.hdrCb=nullptr; }
+    if(g.il){ g.il->Release(); g.il=nullptr; }
+    if(g.samp){ g.samp->Release(); g.samp=nullptr; }
+    if(g.vb){ g.vb->Release(); g.vb=nullptr; }
+    if(g.psDanmaku){ g.psDanmaku->Release(); g.psDanmaku=nullptr; }
+    if(g.dmCb){ g.dmCb->Release(); g.dmCb=nullptr; }
+    if(g.dmVb){ g.dmVb->Release(); g.dmVb=nullptr; }
+    if(g.bsAlpha){ g.bsAlpha->Release(); g.bsAlpha=nullptr; }
+    if(g.dmSrv){ g.dmSrv->Release(); g.dmSrv=nullptr; }
+    if(g.dmTex){ g.dmTex->Release(); g.dmTex=nullptr; }
     if(g.videoTex){ g.videoTex->Release(); g.videoTex=nullptr; }
     if(g.videoSrv){ g.videoSrv->Release(); g.videoSrv=nullptr; }
+    g.texW=0; g.texH=0; g.hdrOut=false; g.metaPeak=-1.0f;
     if(g.swap){ g.swap->Release(); g.swap=nullptr; }
     if(g.ctx){ g.ctx->Release(); g.ctx=nullptr; }
     if(g.dev){ g.dev->Release(); g.dev=nullptr; }
@@ -2385,11 +2514,10 @@ static bool dsh_rebuild_device(){
     //   而 create_danmaku_layer 的"层已就绪"判定会误判成"还能用"（dmGpuOn 还是 true、dmTex 还在）
     //   → 重建后弹幕不显示或采样到旧设备资源。这里把状态清掉，逼它重建。
     g.dmGpuOn = false;
-    if(g.dmSrv){ g.dmSrv->Release(); g.dmSrv=nullptr; }
-    if(g.dmTex){ g.dmTex->Release(); g.dmTex=nullptr; }
     g.dmUIScale = 0.0f;
     if(g.w>0&&g.h>0) create_danmaku_layer(g,g.w,g.h);
-    if(g.vw>0&&g.vh>0) ensure_video_tex(g,g.vw,g.vh);
+    if(g.vw.load()>0&&g.vh.load()>0) ensure_video_tex(g,g.vw.load(),g.vh.load());
+    dsh_apply_hdr_mode();                     // 若原在 HDR 直通模式，恢复 10bit PQ 交换链请求
     g.needReupload = true;                    // 让上一帧补传，避免重建后短黑
     return true;
 }
@@ -2514,6 +2642,7 @@ extern "C" __declspec(dllexport) int WINAPI DshEngine_GetApiVersion(){ return 3;
 extern "C" __declspec(dllexport) int WINAPI DshEngine_IsMediaReady(){ return (g_mediaLoaded.load() && g.vw>0 && g.vh>0) ? 1 : 0; }
 // ★ 切画质前暂停 VSR：只清 enabled，不 Rv_Shutdown，避免在旧 VSR GPU 工作还在飞时销毁 NGX 特性
 extern "C" __declspec(dllexport) int WINAPI DshEngine_SuspendRtxVsr(){
+    std::lock_guard<std::recursive_mutex> lk(g_vsrMtx);
     if(g_vsr.enabled){ g_vsr.enabled=0; dsh_log("RTX VSR: 切画质前暂停（保留已建特性，不在 Present 里 Rv_Shutdown）"); }
     return 0;
 }
@@ -2521,7 +2650,7 @@ extern "C" __declspec(dllexport) int WINAPI DshEngine_SuspendRtxVsr(){
 extern "C" __declspec(dllexport) int WINAPI DshEngine_GetEndFlags(){
     int f = 0;
     if(g_audio.ok && g_audio.fileEnded()) f |= 1;
-    if(g.eof) f |= 2;
+    if(g.eof.load()) f |= 2;
     return f;
 }
 // ================= ★ RTX VSR 开关（UI 设置里那个"超分辨率"开关）=================
@@ -2529,6 +2658,7 @@ extern "C" __declspec(dllexport) int WINAPI DshEngine_GetEndFlags(){
 //   传入空字符串 = 清除（恢复默认搜索，例如 DLL 就在程序目录时）。
 //   作用：安装包不再携带 NVIDIA SDK DLL；用户自己下载 SDK 后选目录即可使用 RTX VSR。
 extern "C" __declspec(dllexport) int WINAPI DshEngine_SetRtxSdkPath(const char* pathUtf8){
+    std::lock_guard<std::recursive_mutex> lk(g_vsrMtx);
     g_vsr.enabled = 0;
     if(g_vsr.dll){
         if(g_vsr.pShutdown) g_vsr.pShutdown();
@@ -2586,12 +2716,12 @@ extern "C" __declspec(dllexport) int WINAPI DshEngine_SetRtxVsr(int on){
     double vsrMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-vsrT0).count();
     g_vsrBusy.store(false);
     if(!vsrOk){ g_vsr.enabled=0; char b[160]; snprintf(b,sizeof(b),"RTX VSR: 初始化失败（耗时 %.1f ms）",vsrMs); dsh_log(b); return -5; }
-    { char b[180]; snprintf(b,sizeof(b),"[性能] RTX VSR: Rv_Init+准备 %.1f ms（%dx%d→%dx%d）",vsrMs,g.vw,g.vh,g_vsr.outW,g_vsr.outH); dsh_log(b); }
+    { char b[180]; snprintf(b,sizeof(b),"[性能] RTX VSR: Rv_Init+准备 %.1f ms（%dx%d→%dx%d）",vsrMs,g.vw.load(),g.vh.load(),g_vsr.outW,g_vsr.outH); dsh_log(b); }
     // ★ 不在这里立刻跑最后一帧 VSR：这是 UI 线程调用路径，4K 下会造成 0.4s+ 冻结。
     //   下一帧 Present 会自动用新特性；切换瞬间保持上一帧即可。
     g_vsr.redrawPending.store(1);
     char b[260]; snprintf(b,sizeof(b),"RTX VSR: 已开启（%s路径，%dx%d→%dx%d，质量 %d）",
-        g_useVulkan?"Vulkan":"D3D11", g.vw,g.vh,g_vsr.outW,g_vsr.outH,g_vsr.quality);
+        g_useVulkan?"Vulkan":"D3D11", g.vw.load(),g.vh.load(),g_vsr.outW,g_vsr.outH,g_vsr.quality);
     dsh_log(b);
     return 1;
 }
@@ -2605,7 +2735,7 @@ extern "C" __declspec(dllexport) int WINAPI DshEngine_SetRtxVsrQuality(int q){
 extern "C" __declspec(dllexport) int WINAPI DshEngine_GetRtxVsrInfo(char* buf,int n){
     if(!buf||n<=0) return 0;
     if(!g_vsr.enabled) snprintf(buf,(size_t)n,"RTX VSR：未开启（可用=%d）",g_vsr.available);
-    else if(g_vsr.ready) snprintf(buf,(size_t)n,"RTX VSR：已开启 %s（%dx%d→%dx%d，质量%d）",g_useVulkan?"Vulkan":"D3D11",g.vw,g.vh,g_vsr.outW,g_vsr.outH,g_vsr.quality);
+    else if(g_vsr.ready) snprintf(buf,(size_t)n,"RTX VSR：已开启 %s（%dx%d→%dx%d，质量%d）",g_useVulkan?"Vulkan":"D3D11",g.vw.load(),g.vh.load(),g_vsr.outW,g_vsr.outH,g_vsr.quality);
     else snprintf(buf,(size_t)n,"RTX VSR：已开启，等待初始化（可用=%d）",g_vsr.available);
     return (int)strlen(buf);
 }
@@ -2641,11 +2771,38 @@ __declspec(dllexport) void WINAPI DshEngine_Present(){
         float pk=g.hdrPeak.load();
         if(pk>0.0f && pk!=g.metaPeak){ g.metaPeak=pk; dsh_set_hdr_meta(g); }
     }
-    if(!g_mediaLoaded.load()||!g.cc) return;
+    if(!g_mediaLoaded.load()||!g.mediaOpen.load()) return;
+    int curVw = g.vw.load(), curVh = g.vh.load();
+    if(curVw > 0 && curVh > 0) ensure_video_tex(g, curVw, curVh);   // ★ 统一在 UI 线程按需建/重建视频纹理，消除跨线程 UAF
     if(g.paused.load()){
-        // ★ 暂停中切换 RTX VSR：立即重绘一帧，让用户当场看到开/关差异（不推进播放）
-        if(g_vsr.redrawPending.exchange(0)) vsr_redraw_once();
-        return;   // 暂停即冻结当前帧（不再弹队列里的帧 → 消除暂停延迟）
+        // ★ 暂停中触发 seek / 缩放 / 切换 RTX VSR：及时弹出刚解码的帧或重绘最后一帧，不再画面冻结
+        bool wantRedraw = g.pausedRedraw.exchange(false) || (g_vsr.redrawPending.exchange(0) != 0);
+        if(wantRedraw){
+            if(g_useVulkan) ensure_vk_target(g);
+            std::vector<uint8_t> pcur; int pcw=0, pch=0; int64_t pcpts=0; bool phave=false;
+            { std::lock_guard<std::mutex> lk(g_mtx);
+              while(g_qCount > 0){
+                  std::vector<uint8_t> ob; int ow=0, oh=0; int64_t op=0;
+                  qPopOldest(ob, ow, oh, op);
+                  if(phave) bufPoolRecycleLocked(std::move(pcur));
+                  pcur = std::move(ob); pcw = ow; pch = oh; pcpts = op; phave = true;
+              } }
+            if(phave && pcw == curVw && pch == curVh && g.videoTex){
+                { std::lock_guard<std::mutex> lk(g_mtx); bufPoolRecycleLocked(std::move(g.lastFrame)); }
+                g.lastFrame = std::move(pcur); g.lastFrameW = pcw; g.lastFrameH = pch;
+                if(!g.previewing.load() && g.seekPendingMs.load() < 0) g.lastPtsUs.store(pcpts);
+                if(g.seekStamp != 0){
+                    int64_t su = dsh_steady_us();
+                    char b[96]; snprintf(b, sizeof(b), "seek->show(paused) %lld ms", (long long)((su - g.seekStamp) / 1000));
+                    dsh_log(b); g.seekStamp = 0;
+                }
+            } else if(phave){
+                std::lock_guard<std::mutex> lk(g_mtx);
+                bufPoolRecycleLocked(std::move(pcur));
+            }
+            vsr_redraw_once();
+        }
+        return;   // 暂停即冻结当前帧（不再推进播放）
     }
     int64_t nowUs=(int64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     // ★ 视频呈现节拍 = **A/V 主时钟**（dsh_clock_ms_double：音频单调锚 + 墙钟插值 × 倍速）。
@@ -2660,7 +2817,7 @@ __declspec(dllexport) void WINAPI DshEngine_Present(){
     if(g_useVulkan) ensure_vk_target(g);
     // ★ 补传：Vulkan 模式下 videoTex 从不被写；一旦切回 D3D11（切直通 / Vulkan 渲染失败 / 目标刚重建），
     //   D3D11 回退画的就是一块从没写过的纹理（黑帧）→ 这里用留底的最后一帧补上。
-    if(g.needReupload && g.videoTex && g.ctx && !g.lastFrame.empty() && g.lastFrameW==g.vw && g.lastFrameH==g.vh){
+    if(g.needReupload && g.videoTex && g.ctx && !g.lastFrame.empty() && g.lastFrameW==curVw && g.lastFrameH==curVh){
         g.ctx->UpdateSubresource(g.videoTex,0,nullptr,g.lastFrame.data(),(UINT)(g.lastFrameW*4),0);
         g.needReupload=false;
         char b[200]; snprintf(b,sizeof(b),"D3D11 回退：已补传最后一帧 %dx%d（vkOn=%d vkHasFrame=%d）",
@@ -2668,7 +2825,7 @@ __declspec(dllexport) void WINAPI DshEngine_Present(){
         dsh_log(b);
     } else if(g.needReupload){
         char b[200]; snprintf(b,sizeof(b),"D3D11 回退：补传条件不满足（lastFrame=%zu 字节 %dx%d，视频=%dx%d）",
-            g.lastFrame.size(),g.lastFrameW,g.lastFrameH,g.vw,g.vh);
+            g.lastFrame.size(),g.lastFrameW,g.lastFrameH,curVw,curVh);
         dsh_log(b);
         g.needReupload=false;
     }
@@ -2677,11 +2834,12 @@ __declspec(dllexport) void WINAPI DshEngine_Present(){
         while(g_qCount>0 && qPeekPts()<=clockUs){
           std::vector<uint8_t> ob; int ow=0,oh=0; int64_t op=0;
           qPopOldest(ob,ow,oh,op);
+          if(have) bufPoolRecycleLocked(std::move(cur));
           cur=std::move(ob); cw=ow; ch=oh; cpts=op; have=true;
         }
       }
     }
-    if(have && cw==g.vw && ch==g.vh && g.videoTex){
+    if(have && cw==curVw && ch==curVh && g.videoTex){
         UINT pitch=(UINT)(cw*4);
         bool vkRendered=false;
         if(g.vkOn && g.vkTargetTex){
@@ -2722,7 +2880,11 @@ __declspec(dllexport) void WINAPI DshEngine_Present(){
                 g_msNVk?g_msVk/g_msNVk:0.0, g_msNVk, g_msND3d?g_msD3d/g_msND3d:0.0, g_msND3d);
             dsh_log(tb); g_msN=0; g_msVk=g_msD3d=0; g_msNVk=g_msND3d=0;
         }
+        { std::lock_guard<std::mutex> lk(g_mtx); bufPoolRecycleLocked(std::move(g.lastFrame)); }
         g.lastFrame = std::move(cur); g.lastFrameW=cw; g.lastFrameH=ch;   // 留底：切回 D3D11 时补传
+    } else if(have){
+        std::lock_guard<std::mutex> lk(g_mtx);
+        bufPoolRecycleLocked(std::move(cur));
     }
     // 关键：每 tick 都重画+present，而不是"只在新视频帧弹出时"。视频帧只在 have 时更新，
     // 但弹幕纹理 dmTex 已由 C# 在每 tick 的 UpdateDanmaku 上传好 → 弹幕以 UI 刷新率(60Hz)刷新，
@@ -2875,6 +3037,7 @@ __declspec(dllexport) void WINAPI DshEngine_Resize(int w,int h){
     if(!g.swap||!g.dev) return;
     HRESULT hr = g.swap->ResizeBuffers(2,(UINT)w,(UINT)h,DXGI_FORMAT_UNKNOWN,0);
     if(FAILED(hr)){ char b[140]; snprintf(b,sizeof(b),"交换链 Resize 失败 hr=0x%08lX（设备可能已失效）→ 等重建",(unsigned long)hr); dsh_log(b); }
+    else if(g.paused.load()){ g.pausedRedraw.store(true); }   // 暂停时改尺寸也要立即重绘，避免黑边错位
 }
 // ★ 倍速（保持音高）：1.0=原速，范围 0.5~4.0。音频走 atempo，A/V 主时钟随之乘倍速。
 __declspec(dllexport) void WINAPI DshEngine_SetSpeed(float rate){
@@ -2909,6 +3072,13 @@ __declspec(dllexport) void WINAPI DshEngine_Shutdown(){
     if(g.videoSrv) g.videoSrv->Release(); if(g.videoTex) g.videoTex->Release();
     g_audio.stop();
     g.dmGpu.shutdown();
+    // 释放 Vulkan 共享互操作资源，避免关闭视频窗时泄漏 Vulkan 设备/共享句柄
+    g.vkOn=false; g.vkHasFrame=false;
+    if(g.vkTargetTex || g.vkHandle){ g.vk.shutdown(); }
+    if(g.vkHandle){ CloseHandle(g.vkHandle); g.vkHandle=nullptr; }
+    if(g.vkTargetTex){ g.vkTargetTex->Release(); g.vkTargetTex=nullptr; }
+    { std::lock_guard<std::mutex> lk(g_mtx); qClearLocked(); g_bufPool.clear(); }
+    g.lastFrame.clear(); g.lastFrameW=0; g.lastFrameH=0; g.needReupload=false;
     if(g.psDanmaku) g.psDanmaku->Release();
     if(g.dmCb) g.dmCb->Release();
     if(g.bsAlpha) g.bsAlpha->Release();
@@ -2928,8 +3098,9 @@ __declspec(dllexport) void WINAPI DshEngine_Shutdown(){
     g.psHdr=nullptr; g.hdrCb=nullptr; g.hdr.store(false); g.hdrPeak.store(0.0f); g.texFmt=DXGI_FORMAT_B8G8R8A8_UNORM;
     g.psDanmaku=nullptr; g.bsAlpha=nullptr; g.dmVb=nullptr; g.dmSrv=nullptr; g.dmTex=nullptr; g.dmCpu=nullptr; g.dmW=g.dmH=0;
     g.dmCb=nullptr; g.hdrOut=false; g.dmScale=0.0f; g.wantSwap.store(0);
-    g.fmt=nullptr; g.cc=nullptr; g.sws=nullptr; g.vstream=-1; g.vw=g.vh=0; g.texW=g.texH=0;
-    g.mediaOpen=false; g.eof=false;
+    g.fmt=nullptr; g.cc=nullptr; g.sws=nullptr; g.vstream=-1; g.vw.store(0); g.vh.store(0); g.texW=g.texH=0;
+    g.durationMs.store(0); g.mediaOpen.store(false); g.eof.store(false); g.draining=false;
+    g.pausedSeekDecode.store(false); g.pausedRedraw.store(false);
     g.skipsToClock.store(false); g.seekPending.store(0); g.lastPtsUs.store(0); g.paused.store(false);
 }
 }

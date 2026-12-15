@@ -40,13 +40,13 @@ VSOut main(VSIn i) {
 static const char* kDmPsSrc = R"(
 Texture2D atlas : register(t0);
 SamplerState smp : register(s0);
-cbuffer DmP : register(b0) { float4 dm; }   // x=HDR直通(0/1), y=SDR白场(nit), z/w 备用
+cbuffer DmP : register(b0) { float4 vp; float4 dm; }   // vp=视口缩放(与VS共用b0), dm.x=HDR直通(0/1), dm.y=SDR白场(nit)
 float srgbToLin(float c){ return (c<=0.04045)? c/12.92 : pow((c+0.055)/1.055,2.4); }
 float3 srgbToLin3(float3 c){ return float3(srgbToLin(c.r),srgbToLin(c.g),srgbToLin(c.b)); }
 float pqFromLin1(float v){
     float m1=2610.0/16384.0, m2=2523.0/4096.0*128.0, c1=3424.0/4096.0, c2=2413.0/4096.0*32.0, c3=2392.0/4096.0*32.0;
     float p = pow(max(v,0.0), m1);
-    return pow((c1 + c2*p) / (1.0 + c3*p), m2);
+    return pow(max(c1 + c2*p, 0.0) / max(1.0 + c3*p, 1e-6), m2);
 }
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0, float4 col : COLOR0) : SV_TARGET {
     float2 m = atlas.Sample(smp, uv).rg;      // r=字身覆盖, g=描边覆盖
@@ -58,11 +58,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0, float4 col : COLOR0
     float a = cov * op;                       // 最终 alpha = 覆盖度 × 不透明度
     if (a <= 0.0) discard;
     if (dm.x > 0.5) {
-        // HDR 直通：与旧弹幕合成 shader 一致（反预乘要用"覆盖度 cov"，不能用含不透明度的 a，否则调低不透明度会让颜色变亮）
+        // HDR 直通：与旧弹幕合成 shader 一致（反预乘要用"覆盖度 cov"，不能用含不透明度的 a；白场须 /10000 归一化到 PQ 线性域）
         float3 srgb = col.rgb * fill / max(cov, 1e-5);
-        float3 pq = float3(pqFromLin1(srgbToLin3(srgb).r * dm.y),
-                           pqFromLin1(srgbToLin3(srgb).g * dm.y),
-                           pqFromLin1(srgbToLin3(srgb).b * dm.y));
+        float3 lin = srgbToLin3(srgb) * (dm.y / 10000.0);
+        float3 pq = float3(pqFromLin1(lin.r), pqFromLin1(lin.g), pqFromLin1(lin.b));
         return float4(pq * a, a);
     }
     return float4(col.rgb * fill * op, a);    // SDR：预乘输出（= 颜色 × 覆盖度 × 不透明度）
@@ -101,6 +100,12 @@ public:
         if (atlasSrv) { atlasSrv->Release(); atlasSrv = nullptr; }
         if (atlasTex) { atlasTex->Release(); atlasTex = nullptr; }
         if (cbs) { cbs->Release(); cbs = nullptr; }
+        if (ctxUpload) { ctxUpload->Release(); ctxUpload = nullptr; }
+        device = nullptr;
+        vbVerts = 0;
+        packX = packY = rowY = 0;
+        glyphCount = 0;
+        atlasResetPending = false;
         glyphs.clear();
         freeRects.clear();               // ★ A2-5：空洞表也要清（图集本身随纹理一起没了）
         verts.clear();
