@@ -30,6 +30,15 @@ internal static class MotionHelper
     private static readonly LinearGradientBrush DefaultCardBorderBrush = CreateIdlePrismBrush();
     private static readonly ConditionalWeakTable<FrameworkElement, ClipState> ClipTable = new();
     private static readonly ConditionalWeakTable<FrameworkElement, ShadowState> ShadowTable = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, TiltState> TiltTable = new();
+
+    private sealed class TiltState
+    {
+        public long LastTickMs;
+        public double LastX;
+        public double LastY;
+        public bool Active;
+    }
 
     public static bool AnimationsEnabled
     {
@@ -241,13 +250,21 @@ internal static class MotionHelper
     }
 
     /// <summary>
-    /// 真 GPU 3D 透视倾斜 + 跟随光标的高光镜面反射光斑（DirectComposition Matrix4x4 透视投影，120Hz 丝滑立体触感）。
+    /// 真 GPU 3D 透视倾斜 + 跟随光标的高光镜面反射光斑（16ms 帧率节流 + 2px 死区，彻底杜绝高频指针事件卡顿）。
     /// </summary>
-    public static void UpdateCard3DTilt(FrameworkElement? card, FrameworkElement? glareLayer, Windows.Foundation.Point localPos, float maxTiltDeg = 6.5f)
+    public static void UpdateCard3DTilt(FrameworkElement? card, FrameworkElement? glareLayer, Windows.Foundation.Point localPos, float maxTiltDeg = 6.0f)
     {
         if (card == null || !AnimationsEnabled) return;
         try
         {
+            var st = TiltTable.GetOrCreateValue(card);
+            long now = Environment.TickCount64;
+            if (st.Active && (now - st.LastTickMs < 16 || (Math.Abs(localPos.X - st.LastX) < 2.0 && Math.Abs(localPos.Y - st.LastY) < 2.0)))
+                return;
+            st.LastTickMs = now;
+            st.LastX = localPos.X;
+            st.LastY = localPos.Y;
+
             float w = (float)card.ActualWidth;
             float h = (float)card.ActualHeight;
             if (w < 10f || h < 10f) return;
@@ -263,27 +280,34 @@ internal static class MotionHelper
             perspective.M34 = -1f / 980f;
 
             var m = Matrix4x4.CreateTranslation(-cx, -cy, 0f)
-                  * Matrix4x4.CreateScale(1.022f, 1.022f, 1f)
+                  * Matrix4x4.CreateScale(1.02f, 1.02f, 1f)
                   * Matrix4x4.CreateRotationX(radX)
                   * Matrix4x4.CreateRotationY(radY)
                   * perspective
                   * Matrix4x4.CreateTranslation(cx, cy, 0f);
 
             var visual = ElementCompositionPreview.GetElementVisual(card);
-            visual.StopAnimation("TransformMatrix");
+            if (!st.Active) visual.StopAnimation("TransformMatrix");
             visual.TransformMatrix = m;
 
             if (glareLayer != null)
             {
-                glareLayer.Opacity = 1;
-                ElementCompositionPreview.SetIsTranslationEnabled(glareLayer, true);
+                if (!st.Active)
+                {
+                    glareLayer.Opacity = 1;
+                    ElementCompositionPreview.SetIsTranslationEnabled(glareLayer, true);
+                }
                 var gVis = ElementCompositionPreview.GetElementVisual(glareLayer);
                 float gw = (float)(glareLayer.ActualWidth > 0 ? glareLayer.ActualWidth : glareLayer.Width);
                 float gh = (float)(glareLayer.ActualHeight > 0 ? glareLayer.ActualHeight : glareLayer.Height);
                 gVis.Properties.InsertVector3("Translation", new Vector3((float)localPos.X - gw * 0.5f, (float)localPos.Y - gh * 0.5f, 0f));
-                gVis.StopAnimation("Opacity");
-                gVis.Opacity = 0.72f;
+                if (!st.Active)
+                {
+                    gVis.StopAnimation("Opacity");
+                    gVis.Opacity = 0.62f;
+                }
             }
+            st.Active = true;
         }
         catch { }
     }
@@ -294,6 +318,7 @@ internal static class MotionHelper
         if (card == null) return;
         try
         {
+            if (TiltTable.TryGetValue(card, out var st)) st.Active = false;
             var visual = ElementCompositionPreview.GetElementVisual(card);
             visual.StopAnimation("TransformMatrix");
             visual.TransformMatrix = Matrix4x4.Identity;
@@ -310,7 +335,7 @@ internal static class MotionHelper
                     var comp = gVis.Compositor;
                     var fade = comp.CreateScalarKeyFrameAnimation();
                     fade.InsertKeyFrame(1f, 0f, comp.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f)));
-                    fade.Duration = TimeSpan.FromMilliseconds(220);
+                    fade.Duration = TimeSpan.FromMilliseconds(200);
                     gVis.StartAnimation("Opacity", fade);
                 }
             }
@@ -339,34 +364,25 @@ internal static class MotionHelper
         };
     }
 
-    /// <summary>全局体积环境追光：柔和地跟随鼠标在玻璃画布深处投射大气柔光。</summary>
-    public static void UpdateVolumetricSpotlight(FrameworkElement? spotlight, Windows.Foundation.Point pos, bool active)
+    /// <summary>3D 实景光影画布微幅深呼吸（纯 GPU 纹理微缩放，无重绘/无模糊重算，性能近乎零开销）。</summary>
+    public static void StartBackdropBreathing(FrameworkElement? backdrop)
     {
-        if (spotlight == null) return;
+        if (backdrop == null || !AnimationsEnabled) return;
         try
         {
-            ElementCompositionPreview.SetIsTranslationEnabled(spotlight, true);
-            var visual = ElementCompositionPreview.GetElementVisual(spotlight);
-            float w = (float)(spotlight.ActualWidth > 0 ? spotlight.ActualWidth : spotlight.Width);
-            float h = (float)(spotlight.ActualHeight > 0 ? spotlight.ActualHeight : spotlight.Height);
-            if (active && AnimationsEnabled)
-            {
-                var comp = visual.Compositor;
-                var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1f), new Vector2(0.36f, 1f));
-                var move = comp.CreateVector3KeyFrameAnimation();
-                move.InsertKeyFrame(1f, new Vector3((float)pos.X - w * 0.5f, (float)pos.Y - h * 0.5f, 0f), ease);
-                move.Duration = TimeSpan.FromMilliseconds(180);
-                visual.StartAnimation("Translation", move);
-
-                var op = comp.CreateScalarKeyFrameAnimation();
-                op.InsertKeyFrame(1f, 0.85f, ease);
-                op.Duration = TimeSpan.FromMilliseconds(220);
-                visual.StartAnimation("Opacity", op);
-            }
-            else
-            {
-                visual.Opacity = 0f;
-            }
+            var visual = ElementCompositionPreview.GetElementVisual(backdrop);
+            float cx = (float)(backdrop.ActualWidth * 0.5);
+            float cy = (float)(backdrop.ActualHeight * 0.5);
+            if (cx > 0 && cy > 0) visual.CenterPoint = new Vector3(cx, cy, 0f);
+            var comp = visual.Compositor;
+            var ease = comp.CreateCubicBezierEasingFunction(new Vector2(0.45f, 0.05f), new Vector2(0.55f, 0.95f));
+            var sc = comp.CreateVector3KeyFrameAnimation();
+            sc.InsertKeyFrame(0f, new Vector3(1.02f, 1.02f, 1f));
+            sc.InsertKeyFrame(0.5f, new Vector3(1.06f, 1.06f, 1f), ease);
+            sc.InsertKeyFrame(1f, new Vector3(1.02f, 1.02f, 1f), ease);
+            sc.Duration = TimeSpan.FromSeconds(26);
+            sc.IterationBehavior = AnimationIterationBehavior.Forever;
+            visual.StartAnimation("Scale", sc);
         }
         catch { }
     }

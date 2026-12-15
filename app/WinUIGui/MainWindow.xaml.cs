@@ -161,12 +161,6 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonSpring(DlNav);
         MotionHelper.AttachButtonSpring(CollNav);
         MotionHelper.AttachButtonSpring(ExtNav);
-        RootShell.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, pe) =>
-        {
-            if (_visualMode == "celestial" && !_isMinimized)
-                MotionHelper.UpdateVolumetricSpotlight(CursorSpotlight, pe.GetCurrentPoint(RootShell).Position, true);
-        }), true);
-        RootShell.PointerExited += (_, _) => MotionHelper.UpdateVolumetricSpotlight(CursorSpotlight, default, false);
         _visualMode = Backend.LoadVisualMode();
         try
         {
@@ -1414,24 +1408,37 @@ public sealed partial class MainWindow : Window
         catch { }
     }
 
-    // ================= ★ 视觉模式切换（天穹虹璃 / 静谧节能 / 曜石影院）+ 后台自动暂停动画 =================
+    // ================= ★ 视觉模式切换（光追 3D 水晶 / 静谧节能 / 曜石影院）+ 零卡顿环境动画 =================
+    private ImageSource? _bgCelestialCache;
+    private ImageSource? _bgObsidianCache;
+
+    private ImageSource? LoadStudioBackdrop(bool obsidian)
+    {
+        try
+        {
+            if (obsidian && _bgObsidianCache != null) return _bgObsidianCache;
+            if (!obsidian && _bgCelestialCache != null) return _bgCelestialCache;
+            string name = obsidian ? "bg_obsidian_3d.jpg" : "bg_celestial_3d.jpg";
+            string path = Path.Combine(AppContext.BaseDirectory, "Assets", name);
+            if (!File.Exists(path)) return null;
+            var bmp = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path));
+            if (obsidian) _bgObsidianCache = bmp; else _bgCelestialCache = bmp;
+            return bmp;
+        }
+        catch { return null; }
+    }
+
     private void StartAllAmbientAnimations()
     {
         if (_ambientRunning) return;
         _ambientRunning = true;
-        MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4, AuroraOrb5);
+        MotionHelper.StartBackdropBreathing(StudioBackdropImg);
         MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 3);
-        MotionHelper.StartSlowSpin(LogoSpinHalo, 22, reverse: false);
-        MotionHelper.StartSlowSpin(AuroraStarRing, 32, reverse: false);
-        MotionHelper.StartSlowSpin(AuroraInnerRing, 24, reverse: true);
-        MotionHelper.StartStarTwinkle(TwinkleStar1, -9f, 4, 0);
-        MotionHelper.StartStarTwinkle(TwinkleStar2, -7f, 5, 900);
-        MotionHelper.StartStarTwinkle(TwinkleStar3, -10f, 6, 1700);
-        MotionHelper.StartStarTwinkle(TwinkleStar4, -8f, 4, 2400);
-        MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -340f, 1900f, 6, 24f);
-        MotionHelper.StartShimmerSweep(DlHeroBorder, DlHeroSheen, -340f, 1900f, 7, 24f);
-        MotionHelper.StartShimmerSweep(CollHeroBorder, CollHeroSheen, -340f, 1900f, 7, 24f);
-        MotionHelper.StartShimmerSweep(ExtHeroBorder, ExtHeroSheen, -340f, 1900f, 7, 24f);
+        MotionHelper.StartSlowSpin(LogoSpinHalo, 24, reverse: false);
+        MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -360f, 1950f, 8, 26f);
+        MotionHelper.StartShimmerSweep(DlHeroBorder, DlHeroSheen, -360f, 1950f, 9, 24f);
+        MotionHelper.StartShimmerSweep(CollHeroBorder, CollHeroSheen, -360f, 1950f, 9, 24f);
+        MotionHelper.StartShimmerSweep(ExtHeroBorder, ExtHeroSheen, -360f, 1950f, 9, 24f);
     }
 
     private void StopAllAmbientAnimations()
@@ -1439,9 +1446,7 @@ public sealed partial class MainWindow : Window
         if (!_ambientRunning) return;
         _ambientRunning = false;
         MotionHelper.StopAmbientAnimations(
-            AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4, AuroraOrb5,
-            LogoHalo, LogoSpinHalo, AuroraStarRing, AuroraInnerRing,
-            TwinkleStar1, TwinkleStar2, TwinkleStar3, TwinkleStar4,
+            StudioBackdropImg, LogoHalo, LogoSpinHalo,
             HomeHeroSheen, DlHeroSheen, CollHeroSheen, ExtHeroSheen);
         try { HomeHeroSheen.Opacity = 0; DlHeroSheen.Opacity = 0; CollHeroSheen.Opacity = 0; ExtHeroSheen.Opacity = 0; } catch { }
     }
@@ -1470,20 +1475,26 @@ public sealed partial class MainWindow : Window
             if (_visualMode == "obsidian")
             {
                 VisualModeBtn.Content = "❖ 曜石影院";
-                RootShell.Background = MakeShellBg((0x07, 0x0A, 0x16, 0), (0x0B, 0x10, 0x22, 0.55), (0x12, 0x0E, 0x24, 1));
-                AmbientCanvas.Opacity = 0.22;
+                RootShell.Background = MakeShellBg((0x05, 0x07, 0x0E, 0), (0x09, 0x0D, 0x1A, 1));
+                StudioBackdropImg.Source = LoadStudioBackdrop(obsidian: true);
+                AmbientCanvas.Opacity = 0.96;
+                BackdropVeil.Opacity = 0.72;
             }
             else if (_visualMode == "eco")
             {
                 VisualModeBtn.Content = "☾ 静谧节能";
-                RootShell.Background = MakeShellBg((0x0E, 0x1C, 0x44, 0), (0x17, 0x24, 0x5A, 0.38), (0x22, 0x19, 0x5B, 0.72), (0x2E, 0x15, 0x4E, 1));
-                AmbientCanvas.Opacity = 0.84;
+                RootShell.Background = MakeShellBg((0x09, 0x10, 0x26, 0), (0x12, 0x18, 0x38, 1));
+                StudioBackdropImg.Source = LoadStudioBackdrop(obsidian: false);
+                AmbientCanvas.Opacity = 0.96;
+                BackdropVeil.Opacity = 0.70;
             }
             else
             {
-                VisualModeBtn.Content = "✦ 天穹虹璃";
-                RootShell.Background = MakeShellBg((0x0E, 0x1C, 0x44, 0), (0x17, 0x24, 0x5A, 0.38), (0x22, 0x19, 0x5B, 0.72), (0x2E, 0x15, 0x4E, 1));
+                VisualModeBtn.Content = "✦ 星璃穹境";
+                RootShell.Background = MakeShellBg((0x09, 0x10, 0x26, 0), (0x12, 0x18, 0x38, 1));
+                StudioBackdropImg.Source = LoadStudioBackdrop(obsidian: false);
                 AmbientCanvas.Opacity = 1.0;
+                BackdropVeil.Opacity = 0.58;
             }
             SyncAmbientAnimations();
             DispatcherQueue.TryEnqueue(UpdateTitleBarDragRegion);
@@ -1491,9 +1502,9 @@ public sealed partial class MainWindow : Window
             {
                 string desc = _visualMode switch
                 {
-                    "eco" => "已切换「静谧节能」：保留天穹色彩，暂停环境动画降 GPU 占用",
-                    "obsidian" => "已切换「曜石影院」：沉浸深黑影院画布",
-                    _ => "已切换「天穹虹璃」：满血星穹极光与全息流光特效",
+                    "eco" => "已切换「静谧节能」：保留 3D 水晶光影，暂停全部循环动画零 GPU 占用",
+                    "obsidian" => "已切换「曜石影院」：暗曜石与烟熏水晶沉浸影院画布",
+                    _ => "已切换「星璃穹境」：光追 3D 水晶折射与流畅立体动效",
                 };
                 ShowStatus(desc);
             }

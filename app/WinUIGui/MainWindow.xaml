@@ -32,13 +32,13 @@
             <SolidColorBrush x:Key="TextMain" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="TextSub" Color="#C2DAFA"/>
 
-            <!-- Z1 液态星海玻璃 / Z2 摄影级立体玻璃材质 / 物理定向柔光棱边（告别生硬线框） -->
-            <AcrylicBrush x:Key="GlassSurfaceBrush" TintColor="#14234E" TintOpacity="0.62" FallbackColor="#D814234C"/>
-            <AcrylicBrush x:Key="GlassNavBrush" TintColor="#122048" TintOpacity="0.68" FallbackColor="#DE122048"/>
+            <!-- Z1 真实磨砂通透玻璃 / Z2 摄影级立体卡片 / 物理定向柔光棱边（透出底层 3D 光追水晶雕塑） -->
+            <AcrylicBrush x:Key="GlassSurfaceBrush" TintColor="#0D1633" TintOpacity="0.48" FallbackColor="#BA101B3C"/>
+            <AcrylicBrush x:Key="GlassNavBrush" TintColor="#0D1634" TintOpacity="0.52" FallbackColor="#C20F1A3A"/>
             <LinearGradientBrush x:Key="CardSurfaceBrush" StartPoint="0.15,0" EndPoint="0.85,1">
-                <GradientStop Color="#EA1C3166" Offset="0"/>
-                <GradientStop Color="#E6172252" Offset="0.48"/>
-                <GradientStop Color="#EE221746" Offset="1"/>
+                <GradientStop Color="#C414234E" Offset="0"/>
+                <GradientStop Color="#BE111A3F" Offset="0.50"/>
+                <GradientStop Color="#C81B133A" Offset="1"/>
             </LinearGradientBrush>
             <!-- 物理定向受光棱边：左上主光源清透高光 → 中段柔化隐入 → 右下暖紫漫反射 -->
             <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0,0" EndPoint="1,1">
@@ -74,9 +74,9 @@
                 <GradientStop Color="#00FFE49A" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="GlassHeroBg" StartPoint="0.1,0" EndPoint="0.9,1">
-                <GradientStop Color="#E416295E" Offset="0"/>
-                <GradientStop Color="#DE192154" Offset="0.50"/>
-                <GradientStop Color="#E82A1852" Offset="1"/>
+                <GradientStop Color="#C211204A" Offset="0"/>
+                <GradientStop Color="#B8141C44" Offset="0.50"/>
+                <GradientStop Color="#C6221444" Offset="1"/>
             </LinearGradientBrush>
             <!-- 柔和曲面柔光罩（径向自然衰减，彻底替代生硬矩形反光条） -->
             <RadialGradientBrush x:Key="LiquidGlassGloss" Center="0.22,-0.12" GradientOrigin="0.22,-0.12" RadiusX="0.88" RadiusY="1.20">
@@ -258,147 +258,24 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Z0 天穹虹璃动态星海画布：5 团绚丽极光星云 + 斜向棱镜光柱 + 双环正反旋转天球仪 + 闪烁星芒粒子 -->
+        <!-- Z0 光追级 3D 水晶/曜石实景画布（零矢量色带、零硬边光条、零鼠标卡顿，透出真实玻璃折射立体层次） -->
         <Grid x:Name="AmbientCanvas" Grid.RowSpan="2" IsHitTestVisible="False">
-            <!-- 1. 左上：电光极光青碧星云 -->
-            <Ellipse x:Name="AuroraOrb1" Width="1060" Height="1060"
-                     HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-280,-340,0,0">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#723AF2FF" Offset="0"/>
-                        <GradientStop Color="#36289EFF" Offset="0.44"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <!-- 2. 右上：炫彩鸢尾樱粉星云 -->
-            <Ellipse x:Name="AuroraOrb2" Width="1020" Height="1020"
-                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-300,-240,0">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#6CF666FF" Offset="0"/>
-                        <GradientStop Color="#34A85CFF" Offset="0.46"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <!-- 3. 左下：翡翠碧波极光 -->
-            <Ellipse x:Name="AuroraOrb3" Width="920" Height="920"
-                     HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="40,0,0,-320">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#5A2CF2DA" Offset="0"/>
-                        <GradientStop Color="#2628AAFF" Offset="0.50"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <!-- 4. 右下：晨曦玫金霞光 -->
-            <Ellipse x:Name="AuroraOrb4" Width="980" Height="980"
-                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-220,-280">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#62FF8EC4" Offset="0"/>
-                        <GradientStop Color="#30FFD078" Offset="0.48"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <!-- 5. 中央星核柔光 -->
-            <Ellipse x:Name="AuroraOrb5" Width="860" Height="640"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-60,0,0">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#3C8E74FF" Offset="0"/>
-                        <GradientStop Color="#1A4CE8FF" Offset="0.52"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-
-            <!-- 斜向棱镜折射光束 -->
-            <Border Width="280" Height="1600" HorizontalAlignment="Left" VerticalAlignment="Top"
-                    Margin="280,-260,0,0" RenderTransformOrigin="0.5,0.5" Opacity="0.22">
-                <Border.RenderTransform>
-                    <RotateTransform Angle="26"/>
-                </Border.RenderTransform>
+            <Image x:Name="StudioBackdropImg" Stretch="UniformToFill" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                   RenderTransformOrigin="0.5,0.5"/>
+            <!-- 极轻影院景深暗角遮罩：保护前景文字与卡片对比度，同时完整透出 3D 水晶折射细节 -->
+            <Border x:Name="BackdropVeil" IsHitTestVisible="False">
                 <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#00FFFFFF" Offset="0"/>
-                        <GradientStop Color="#6668F8FF" Offset="0.42"/>
-                        <GradientStop Color="#55F288FF" Offset="0.62"/>
-                        <GradientStop Color="#00FFFFFF" Offset="1"/>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#44070B1E" Offset="0"/>
+                        <GradientStop Color="#1A090F26" Offset="0.48"/>
+                        <GradientStop Color="#36080B1C" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
-            <Border Width="220" Height="1500" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,-240,340,0" RenderTransformOrigin="0.5,0.5" Opacity="0.18">
-                <Border.RenderTransform>
-                    <RotateTransform Angle="26"/>
-                </Border.RenderTransform>
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#00FFFFFF" Offset="0"/>
-                        <GradientStop Color="#66FFE088" Offset="0.45"/>
-                        <GradientStop Color="#55FF84D4" Offset="0.65"/>
-                        <GradientStop Color="#00FFFFFF" Offset="1"/>
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-
-            <!-- 天穹星轨大圆环 -->
-            <Ellipse Width="1180" Height="1180" HorizontalAlignment="Right" VerticalAlignment="Top"
-                     Margin="0,-640,-380,0" Stroke="#3484F2FF" StrokeThickness="1.3"/>
-            <Ellipse Width="860" Height="860" HorizontalAlignment="Right" VerticalAlignment="Top"
-                     Margin="0,-480,-220,0" Stroke="#34FF96DC" StrokeThickness="1.1" StrokeDashArray="6,8"/>
-            <Ellipse Width="580" Height="580" HorizontalAlignment="Right" VerticalAlignment="Top"
-                     Margin="0,-340,-80,0" Stroke="#34FFE090" StrokeThickness="1"/>
-
-            <!-- 右下角双环正反自转星轨天球仪 + 折纸水晶鸢 -->
-            <Grid Width="340" Height="340" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,46,24" Opacity="0.46">
-                <Grid x:Name="AuroraStarRing" Width="340" Height="340">
-                    <Ellipse Stroke="#667AF6FF" StrokeThickness="1.2" StrokeDashArray="4,6"/>
-                    <Polygon Points="170,16 188,152 324,170 188,188 170,324 152,188 16,170 152,152"
-                             Fill="#267AF6FF" Stroke="#74A8F8FF" StrokeThickness="1.2"/>
-                </Grid>
-                <Grid x:Name="AuroraInnerRing" Width="210" Height="210" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Ellipse Stroke="#66FF98DC" StrokeThickness="1.2" StrokeDashArray="3,5"/>
-                    <Polygon Points="105,18 122,88 192,105 122,122 105,192 88,122 18,105 88,88"
-                             Fill="#26FFE092" Stroke="#80FFE49C" StrokeThickness="1.1"/>
-                </Grid>
-            </Grid>
-
-            <!-- 全局体积环境追光球（实时跟随光标在玻璃界面深处投射柔和立体光照） -->
-            <Ellipse x:Name="CursorSpotlight" Width="760" Height="760" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
-                <Ellipse.Fill>
-                    <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-                        <GradientStop Color="#3274F4FF" Offset="0"/>
-                        <GradientStop Color="#1CB888FF" Offset="0.42"/>
-                        <GradientStop Color="#08FF88DC" Offset="0.72"/>
-                        <GradientStop Color="#00000000" Offset="1"/>
-                    </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
-            <!-- 闪烁星芒粒子群 -->
-            <Polygon x:Name="TwinkleStar1" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="180,120,0,0"
-                     Points="10,0 12.5,7.5 20,10 12.5,12.5 10,20 7.5,12.5 0,10 7.5,7.5" Fill="#CC98F8FF"/>
-            <Polygon x:Name="TwinkleStar2" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,150,240,0"
-                     Points="8,0 10,6 16,8 10,10 8,16 6,10 0,8 6,6" Fill="#CCFF9CE0"/>
-            <Polygon x:Name="TwinkleStar3" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="220,0,0,160"
-                     Points="11,0 13.5,8.5 22,11 13.5,13.5 11,22 8.5,13.5 0,11 8.5,8.5" Fill="#CCFFE49A"/>
-            <Polygon x:Name="TwinkleStar4" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,410,210"
-                     Points="7,0 8.8,5.2 14,7 8.8,8.8 7,14 5.2,8.8 0,7 5.2,5.2" Fill="#CCBA9CFF"/>
         </Grid>
 
-        <!-- Z1 无界虹彩液态玻璃顶栏 -->
-        <Grid x:Name="TopBar" Grid.Row="0">
-            <Grid.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#C4142558" Offset="0"/>
-                    <GradientStop Color="#B41D2662" Offset="0.50"/>
-                    <GradientStop Color="#C42E1B5E" Offset="1"/>
-                </LinearGradientBrush>
-            </Grid.Background>
+        <!-- Z1 无界通透磨砂玻璃顶栏 -->
+        <Grid x:Name="TopBar" Grid.Row="0" Background="{StaticResource GlassNavBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
