@@ -818,4 +818,22 @@ internal static class MotionHelper
         }
         catch { }
     }
+
+    /// <summary>停止环境装饰元素的无限循环 GPU 动画（静谧节能模式或窗口最小化时后台 GPU 占用降至 0%）。</summary>
+    public static void StopAmbientAnimations(params UIElement?[] elements)
+    {
+        foreach (var el in elements)
+        {
+            if (el == null) continue;
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(el);
+                visual.StopAnimation("Translation");
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Scale");
+                visual.StopAnimation("RotationAngleInDegrees");
+            }
+            catch { }
+        }
+    }
 }

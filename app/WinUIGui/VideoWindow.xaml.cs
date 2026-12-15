@@ -283,6 +283,10 @@ public sealed partial class VideoWindow : Window
             try { _dmSaveTimer?.Stop(); } catch { }
             try { _volSaveTimer?.Stop(); } catch { }
             try { _speedSaveTimer?.Stop(); } catch { }
+            try { _osdTimer?.Stop(); } catch { }
+            try { _resumeBannerTimer?.Stop(); } catch { }
+            SaveCurrentResumePosition();
+            try { App.Main?.DispatcherQueue.TryEnqueue(() => App.Main?.RefreshResumeProgressUi()); } catch { }
             try { _chainWindow?.Close(); } catch { }
             ResetDanmakuState();
             DshNative.DshEngine_Shutdown();
@@ -3154,23 +3158,482 @@ public sealed partial class VideoWindow : Window
     private void RefreshPlaylistPanel() => _ = UpdateMetaAsync(_currentPath, _mediaGen);
 
     // 切换暂停/恢复（播放按钮 / 点击屏幕 / 空格共用）
-    private void TogglePause()
+    private DateTime _lastTapToggleUtc = DateTime.MinValue;
+    private void TogglePause(bool showOsd = true)
     {
         _paused = !_paused;
         DshNative.DshEngine_SetPaused(_paused ? 1 : 0);
         PlayBtn.Content = _paused ? "▶" : "⏸";
         if (_paused) { _barTimer?.Stop(); RevealBar(); }   // 暂停：控制条常驻不收起
         else RevealBar();                                  // 续播：重新开始计时
+        if (showOsd) ShowOsd(_paused ? "⏸" : "▶", _paused ? "已暂停" : "继续播放");
     }
 
-    // 空格 → 暂停/恢复
+    // ================= ★ 悬浮琉璃 OSD / 全屏 / 影院 / 画中画 / A-B循环 / 完整快捷键 =================
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _osdTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _resumeBannerTimer;
+    private bool _isFullscreen;
+    private bool _isTheater;
+    private bool _isPip;
+    private long _abPointA = -1;
+    private long _abPointB = -1;
+    private double _dmSavedOpacity = 100.0;
+    private DateTime _lastResumeSaveUtc = DateTime.MinValue;
+
+    private void ShowOsd(string icon, string text)
+    {
+        try
+        {
+            OsdIcon.Text = icon;
+            OsdText.Text = text;
+            OsdPill.Visibility = Visibility.Visible;
+            MotionHelper.AnimateFadePop(OsdPill, true);
+            if (_osdTimer == null)
+            {
+                _osdTimer = DispatcherQueue.CreateTimer();
+                _osdTimer.Interval = TimeSpan.FromMilliseconds(1300);
+                _osdTimer.IsRepeating = false;
+                _osdTimer.Tick += (_, _) =>
+                {
+                    try { OsdPill.Visibility = Visibility.Collapsed; } catch { }
+                };
+            }
+            _osdTimer.Stop();
+            _osdTimer.Start();
+        }
+        catch { }
+    }
+
+    private void ShowResumeBanner(long posMs)
+    {
+        try
+        {
+            ResumeBannerText.Text = $"已从 {FmtSimple(posMs)} 续播";
+            ResumeBanner.Visibility = Visibility.Visible;
+            if (_resumeBannerTimer == null)
+            {
+                _resumeBannerTimer = DispatcherQueue.CreateTimer();
+                _resumeBannerTimer.Interval = TimeSpan.FromSeconds(6);
+                _resumeBannerTimer.IsRepeating = false;
+                _resumeBannerTimer.Tick += (_, _) =>
+                {
+                    try { ResumeBanner.Visibility = Visibility.Collapsed; } catch { }
+                };
+            }
+            _resumeBannerTimer.Stop();
+            _resumeBannerTimer.Start();
+        }
+        catch { }
+    }
+
+    private static string FmtSimple(long ms)
+    {
+        long s = Math.Max(0, ms) / 1000;
+        long h = s / 3600;
+        long m = (s % 3600) / 60;
+        long sec = s % 60;
+        return h > 0 ? $"{h:D2}:{m:D2}:{sec:D2}" : $"{m:D2}:{sec:D2}";
+    }
+
+    private void ResumeRestartBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ResumeBanner.Visibility = Visibility.Collapsed;
+            _resumeBannerTimer?.Stop();
+            if (_engineReady)
+            {
+                DshNative.DshEngine_SeekJump(0);
+                if (!string.IsNullOrEmpty(_currentPath))
+                    Backend.SaveResumePosition(_currentPath, 0, Math.Max(1, DshNative.DshEngine_GetDurationMs()));
+                ShowOsd("↺", "已从头播放");
+            }
+        }
+        catch { }
+    }
+
+    private void ResumeDismissBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try { ResumeBanner.Visibility = Visibility.Collapsed; _resumeBannerTimer?.Stop(); } catch { }
+    }
+
+    private void SaveCurrentResumePosition()
+    {
+        try
+        {
+            if (!_engineReady || string.IsNullOrEmpty(_currentPath)) return;
+            long dur = DshNative.DshEngine_GetDurationMs();
+            long pos = DshNative.DshEngine_GetPosMs();
+            if (dur > 10000 && pos >= 0)
+                Backend.SaveResumePosition(_currentPath, pos, dur);
+        }
+        catch { }
+    }
+
+    private void SeekRelative(long deltaMs)
+    {
+        if (!_engineReady) return;
+        long dur = DshNative.DshEngine_GetDurationMs();
+        if (dur <= 0) return;
+        long cur = DshNative.DshEngine_GetPosMs();
+        long target = Math.Clamp(cur + deltaMs, 0, Math.Max(0, dur - 200));
+        DshNative.DshEngine_SeekJump(target);
+        RevealBar();
+        string sign = deltaMs >= 0 ? "+" : "";
+        ShowOsd(deltaMs >= 0 ? "⏩" : "⏪", $"{sign}{deltaMs / 1000}秒 · {FmtSimple(target)}");
+    }
+
+    private void AdjustVolumeBy(double delta)
+    {
+        try
+        {
+            _muted = false;
+            double v = Math.Clamp(Math.Round(VolumeSlider.Value + delta), 0, 100);
+            VolumeSlider.Value = v;
+            ApplyVolume(save: true);
+            ShowOsd(v <= 0 ? "🔇" : "🔊", $"音量 {v:0}%");
+        }
+        catch { }
+    }
+
+    private void StepSpeed(float delta, bool reset = false)
+    {
+        try
+        {
+            float next = reset ? 1.0f : (float)Math.Clamp(Math.Round((_speed + delta) * 4.0f) / 4.0f, 0.5, 4.0);
+            _speed = next;
+            ApplySpeed();
+            try { Backend.SaveSpeed(_speed); } catch { }
+            ShowOsd("⚡", $"倍速 {_speed:0.##}×");
+        }
+        catch { }
+    }
+
+    private void ToggleDanmakuQuick()
+    {
+        try
+        {
+            if (DmOpacitySlider.Value > 1)
+            {
+                _dmSavedOpacity = DmOpacitySlider.Value;
+                DmOpacitySlider.Value = 0;
+                ApplyDanmakuOptions(save: true);
+                ShowOsd("💬", "弹幕已隐藏");
+            }
+            else
+            {
+                DmOpacitySlider.Value = _dmSavedOpacity >= 10 ? _dmSavedOpacity : 100;
+                ApplyDanmakuOptions(save: true);
+                ShowOsd("💬", $"弹幕已开启 ({DmOpacitySlider.Value:0}%)");
+            }
+        }
+        catch { }
+    }
+
+    private void SwitchEpisodeBy(int delta)
+    {
+        if (_playlistItems.Count <= 1 || string.IsNullOrEmpty(_currentPath))
+        {
+            ShowOsd("⏭", "当前没有可切换的上下集");
+            return;
+        }
+        int idx = _playlistItems.FindIndex(p => !string.IsNullOrEmpty(p.LocalPath) &&
+            string.Equals(NormPath(p.LocalPath), NormPath(_currentPath), StringComparison.OrdinalIgnoreCase));
+        if (idx < 0) return;
+        int next = idx + delta;
+        if (next < 0 || next >= _playlistItems.Count)
+        {
+            ShowOsd(delta > 0 ? "⏭" : "⏮", delta > 0 ? "已是最后一集" : "已是第一集");
+            return;
+        }
+        string targetPath = _playlistItems[next].LocalPath;
+        if (!string.IsNullOrEmpty(targetPath) && File.Exists(targetPath))
+        {
+            ShowOsd(delta > 0 ? "⏭" : "⏮", $"切换至 P{next + 1}");
+            OpenMedia(targetPath, auto: false);
+        }
+    }
+
+    private void ResetABLoop(bool silent = false)
+    {
+        _abPointA = -1;
+        _abPointB = -1;
+        UpdateABLoopButton();
+        if (!silent) ShowOsd("🔁", "已清除 A-B 循环");
+    }
+
+    private void UpdateABLoopButton()
+    {
+        try
+        {
+            if (_abPointA >= 0 && _abPointB > _abPointA)
+            {
+                ABLoopBtn.Content = "A⇄B";
+                ABLoopBtn.Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x7A, 0xF8, 0xFF));
+                ABLoopBtn.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x0A, 0x10, 0x26));
+            }
+            else if (_abPointA >= 0)
+            {
+                ABLoopBtn.Content = "A→?";
+                ABLoopBtn.Background = new SolidColorBrush(Color.FromArgb(0x99, 0xC4, 0x94, 0xFF));
+                ABLoopBtn.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+            }
+            else
+            {
+                ABLoopBtn.Content = "A-B";
+                ABLoopBtn.Background = new SolidColorBrush(Color.FromArgb(0x2C, 0xFF, 0xFF, 0xFF));
+                ABLoopBtn.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+            }
+        }
+        catch { }
+    }
+
+    private void SetABPointA()
+    {
+        if (!_engineReady) return;
+        long pos = DshNative.DshEngine_GetPosMs();
+        _abPointA = pos;
+        if (_abPointB <= _abPointA + 500) _abPointB = -1;
+        UpdateABLoopButton();
+        ShowOsd("🅰", $"已设起点 A：{FmtSimple(_abPointA)}");
+    }
+
+    private void SetABPointB()
+    {
+        if (!_engineReady) return;
+        long pos = DshNative.DshEngine_GetPosMs();
+        if (_abPointA < 0) { SetABPointA(); return; }
+        if (pos <= _abPointA + 500)
+        {
+            ShowOsd("⚠", "终点 B 需晚于起点 A 至少 0.5 秒");
+            return;
+        }
+        _abPointB = pos;
+        UpdateABLoopButton();
+        ShowOsd("🔁", $"A-B 循环：{FmtSimple(_abPointA)} → {FmtSimple(_abPointB)}");
+    }
+
+    private void ABLoopBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_abPointA < 0) SetABPointA();
+        else if (_abPointB < 0) SetABPointB();
+        else ResetABLoop();
+    }
+
+    private void ApplyViewLayout()
+    {
+        try
+        {
+            bool hideTop = _isFullscreen || _isPip;
+            bool hideRight = _isFullscreen || _isPip || _isTheater;
+            TopBarRow.Height = hideTop ? new GridLength(0) : new GridLength(52);
+            VideoTopBar.Visibility = hideTop ? Visibility.Collapsed : Visibility.Visible;
+            RightPanelCol.Width = hideRight ? new GridLength(0) : new GridLength(380);
+            RightPanelRoot.Visibility = hideRight ? Visibility.Collapsed : Visibility.Visible;
+            FullscreenIcon.Glyph = _isFullscreen ? "\uE73F" : "\uE740";
+            HighlightModeBtn(TheaterBtn, _isTheater && !_isFullscreen && !_isPip);
+            HighlightModeBtn(PipBtn, _isPip);
+            HighlightModeBtn(FullscreenBtn, _isFullscreen);
+        }
+        catch { }
+    }
+
+    private static void HighlightModeBtn(Button btn, bool active)
+    {
+        btn.Background = active
+            ? new SolidColorBrush(Color.FromArgb(0xCC, 0x7A, 0xF8, 0xFF))
+            : new SolidColorBrush(Color.FromArgb(0x2C, 0xFF, 0xFF, 0xFF));
+        btn.Foreground = active
+            ? new SolidColorBrush(Color.FromArgb(0xFF, 0x0A, 0x10, 0x26))
+            : new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+    }
+
+    private void ToggleFullscreen()
+    {
+        try
+        {
+            if (_isPip) _isPip = false;
+            _isFullscreen = !_isFullscreen;
+            AppWindow.SetPresenter(_isFullscreen
+                ? Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen
+                : Microsoft.UI.Windowing.AppWindowPresenterKind.Overlapped);
+            ApplyViewLayout();
+            ShowOsd(_isFullscreen ? "⛶" : "🗗", _isFullscreen ? "全屏播放 (Esc 退出)" : "退出全屏");
+        }
+        catch { }
+    }
+
+    private void ToggleTheater()
+    {
+        try
+        {
+            if (_isFullscreen || _isPip)
+            {
+                _isFullscreen = false;
+                _isPip = false;
+                AppWindow.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.Overlapped);
+            }
+            _isTheater = !_isTheater;
+            ApplyViewLayout();
+            ShowOsd("🎬", _isTheater ? "影院宽屏模式" : "标准视图");
+        }
+        catch { }
+    }
+
+    private void TogglePip()
+    {
+        try
+        {
+            if (_isFullscreen) _isFullscreen = false;
+            _isPip = !_isPip;
+            AppWindow.SetPresenter(_isPip
+                ? Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay
+                : Microsoft.UI.Windowing.AppWindowPresenterKind.Overlapped);
+            ApplyViewLayout();
+            ShowOsd("❐", _isPip ? "画中画小窗模式" : "退出画中画");
+        }
+        catch { }
+    }
+
+    private void TheaterBtn_Click(object sender, RoutedEventArgs e) => ToggleTheater();
+    private void PipBtn_Click(object sender, RoutedEventArgs e) => TogglePip();
+    private void FullscreenBtn_Click(object sender, RoutedEventArgs e) => ToggleFullscreen();
+
+    private static bool IsTextInputFocused(XamlRoot? root)
+    {
+        if (root == null) return false;
+        var el = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root);
+        return el is TextBox or PasswordBox or RichEditBox or AutoSuggestBox;
+    }
+
+    private static bool IsKeyDown(Windows.System.VirtualKey vk)
+    {
+        try
+        {
+            var s = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(vk);
+            return (s & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        }
+        catch { return false; }
+    }
+
+    // 专业级播放快捷键：Space / ←→ / Shift+←→ / ↑↓ / M / F / T / P / Esc / [/]/Backspace / S / D / A/B/C / PgUp/PgDn
     private void Video_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key == Windows.System.VirtualKey.Space) { TogglePause(); e.Handled = true; }
+        if (IsTextInputFocused(RootGrid.XamlRoot)) return;
+        bool shift = IsKeyDown(Windows.System.VirtualKey.Shift);
+        bool ctrl = IsKeyDown(Windows.System.VirtualKey.Control);
+        switch (e.Key)
+        {
+            case Windows.System.VirtualKey.Space:
+                TogglePause(); e.Handled = true; break;
+            case Windows.System.VirtualKey.Left:
+                if (ctrl) SwitchEpisodeBy(-1);
+                else SeekRelative(shift ? -30000 : -5000);
+                e.Handled = true; break;
+            case Windows.System.VirtualKey.Right:
+                if (ctrl) SwitchEpisodeBy(1);
+                else SeekRelative(shift ? 30000 : 5000);
+                e.Handled = true; break;
+            case Windows.System.VirtualKey.Up:
+                AdjustVolumeBy(5); e.Handled = true; break;
+            case Windows.System.VirtualKey.Down:
+                AdjustVolumeBy(-5); e.Handled = true; break;
+            case Windows.System.VirtualKey.M:
+                MuteBtn_Click(this, new RoutedEventArgs());
+                ShowOsd(_muted ? "🔇" : "🔊", _muted ? "已静音" : $"取消静音 ({VolumeSlider.Value:0}%)");
+                e.Handled = true; break;
+            case Windows.System.VirtualKey.F:
+                ToggleFullscreen(); e.Handled = true; break;
+            case Windows.System.VirtualKey.T:
+                ToggleTheater(); e.Handled = true; break;
+            case Windows.System.VirtualKey.P:
+                TogglePip(); e.Handled = true; break;
+            case Windows.System.VirtualKey.Escape:
+                if (_isFullscreen) { ToggleFullscreen(); e.Handled = true; }
+                else if (_isPip) { TogglePip(); e.Handled = true; }
+                else if (_isTheater) { ToggleTheater(); e.Handled = true; }
+                break;
+            case (Windows.System.VirtualKey)219: // '['
+                StepSpeed(-0.25f); e.Handled = true; break;
+            case (Windows.System.VirtualKey)221: // ']'
+                StepSpeed(0.25f); e.Handled = true; break;
+            case Windows.System.VirtualKey.Back:
+                StepSpeed(0f, reset: true); e.Handled = true; break;
+            case Windows.System.VirtualKey.S:
+                if (SubBtn.Visibility == Visibility.Visible)
+                {
+                    SubBtn_Click(this, new RoutedEventArgs());
+                    ShowOsd("CC", _subOn ? "字幕已开启" : "字幕已关闭");
+                }
+                else ShowOsd("CC", "当前视频暂无字幕");
+                e.Handled = true; break;
+            case Windows.System.VirtualKey.D:
+                ToggleDanmakuQuick(); e.Handled = true; break;
+            case Windows.System.VirtualKey.A:
+                SetABPointA(); e.Handled = true; break;
+            case Windows.System.VirtualKey.B:
+                SetABPointB(); e.Handled = true; break;
+            case Windows.System.VirtualKey.C:
+                ResetABLoop(); e.Handled = true; break;
+            case Windows.System.VirtualKey.PageUp:
+                SwitchEpisodeBy(-1); e.Handled = true; break;
+            case Windows.System.VirtualKey.PageDown:
+                SwitchEpisodeBy(1); e.Handled = true; break;
+        }
     }
 
-    // 点击视频区 → 暂停/恢复（Tapped 仅在松开时触发一次）
-    private void Video_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => TogglePause();
+    // 点击视频区 → 暂停/恢复；双击 → 切换全屏（自动还原单击误触的暂停状态）
+    private void Video_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        _lastTapToggleUtc = DateTime.UtcNow;
+        TogglePause();
+    }
+
+    private void Video_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if ((DateTime.UtcNow - _lastTapToggleUtc).TotalMilliseconds <= 360)
+            TogglePause(showOsd: false);
+        ToggleFullscreen();
+        e.Handled = true;
+    }
+
+    private static readonly HashSet<string> DropVideoExts = new(StringComparer.OrdinalIgnoreCase)
+        { ".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".ts", ".m4v", ".wmv", ".mpg", ".mpeg" };
+
+    private void Video_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "立即播放视频";
+            VideoDropOverlay.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void Video_DragLeave(object sender, DragEventArgs e)
+    {
+        VideoDropOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private async void Video_Drop(object sender, DragEventArgs e)
+    {
+        VideoDropOverlay.Visibility = Visibility.Collapsed;
+        try
+        {
+            if (!e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
+            var items = await e.DataView.GetStorageItemsAsync();
+            foreach (var it in items)
+            {
+                if (it is Windows.Storage.StorageFile sf && DropVideoExts.Contains(Path.GetExtension(sf.Path)))
+                {
+                    OpenMedia(sf.Path, auto: false);
+                    ShowOsd("▶", "已载入：" + Path.GetFileNameWithoutExtension(sf.Path));
+                    break;
+                }
+            }
+        }
+        catch { }
+    }
 
     /// <summary>
     /// ★ 显示器缩放（本机 140%）下的正确渲染尺寸：
@@ -5097,6 +5560,21 @@ public sealed partial class VideoWindow : Window
             }
             catch { }
         }
+        // ★ A-B 区间循环触发 + 断点续播每 5 秒自动持久化
+        if (dur > 0)
+        {
+            if (_abPointA >= 0 && _abPointB > _abPointA + 500 && pos >= _abPointB && !_paused)
+            {
+                DshNative.DshEngine_SeekJump(_abPointA);
+                ShowOsd("🔁", $"A-B 循环 → {FmtSimple(_abPointA)}");
+                return;
+            }
+            if ((DateTime.UtcNow - _lastResumeSaveUtc).TotalSeconds >= 5.0 && !string.IsNullOrEmpty(_currentPath))
+            {
+                _lastResumeSaveUtc = DateTime.UtcNow;
+                if (dur > 10000 && pos > 0) Backend.SaveResumePosition(_currentPath, pos, dur);
+            }
+        }
         if (dur > 0 && !_userDragging)   // 用户拖动时不回填滑块（避免打断拖拽），只更新时间
         {
             double v = Math.Min(pos, dur) / (double)dur;
@@ -5601,6 +6079,28 @@ public sealed partial class VideoWindow : Window
             try { AutoStopBar.Visibility = Visibility.Collapsed; } catch { }
         }
 
+        // 先保存上一部视频的断点续播进度，并清空上一部的 A-B 循环
+        if (_engineReady && !string.IsNullOrEmpty(_currentPath) &&
+            !string.Equals(NormPath(_currentPath), NormPath(path), StringComparison.OrdinalIgnoreCase))
+        {
+            SaveCurrentResumePosition();
+            try { App.Main?.DispatcherQueue.TryEnqueue(() => App.Main?.RefreshResumeProgressUi()); } catch { }
+        }
+        ResetABLoop(silent: true);
+        try { ResumeBanner.Visibility = Visibility.Collapsed; _resumeBannerTimer?.Stop(); } catch { }
+
+        // 自动断点续播：仅用户手动打开且未指定 startMs 时恢复上次看到的位置
+        long resumedFromMs = 0;
+        if (!auto && startMs <= 0)
+        {
+            var (savedPos, savedDur) = Backend.LoadResumePosition(path);
+            if (savedPos >= 10000 && savedDur > 0 && savedPos < savedDur - 10000)
+            {
+                startMs = savedPos;
+                resumedFromMs = savedPos;
+            }
+        }
+
         // ================= ★★ 结束判定状态【全部】清零 + 武装延迟 + "真的在播"门槛 =================
         // ★ 血泪根因（T22）：以前换片只复位 _eofHandled，**没清 _lastEndPos/_lastEndStall**：
         //   上一集播到结尾时 _lastEndStall 已 ≥30 → 新集第一拍 tick 就 "pos == _lastEndPos" → stalled=true
@@ -5627,6 +6127,7 @@ public sealed partial class VideoWindow : Window
         _lastOpenUtc = nowUtc;
         int mrc = startMs > 0 ? DshNative.DshEngine_OpenMediaAt(path, startMs) : DshNative.DshEngine_OpenMedia(path);
         System.Diagnostics.Debug.WriteLine($"[DshEngine] OpenMedia{(startMs>0?"At":"")} rc={mrc} path={path} start={startMs}");
+        if (resumedFromMs > 0) ShowResumeBanner(resumedFromMs);
         _ = UpdateMetaAsync(path, gen);   // 信息栏接真实元数据（带代次：迟到的结果会被丢弃）
         ApplySpeed();   // ★ 每次换片都确保倍速被引擎知道（引擎侧是全局状态，幂等）
         ApplyExclusive();   // ★ 同理：保证引擎的独占意图与界面一致（幂等；真正协商发生在打开音频设备时）

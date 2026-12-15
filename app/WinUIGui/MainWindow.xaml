@@ -13,7 +13,8 @@
     </Window.SystemBackdrop>
 
     <!-- 璃鸢镜 v3.5 · 「天穹虹璃 · Celestial Prism Couture」高华丽液态琉璃 × 星穹极光 × 全息折光美学 -->
-    <Grid RequestedTheme="Dark">
+    <Grid x:Name="RootShell" RequestedTheme="Dark"
+          AllowDrop="True" DragOver="Main_DragOver" DragLeave="Main_DragLeave" Drop="Main_Drop">
         <Grid.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#0E1C44" Offset="0"/>
@@ -233,7 +234,7 @@
         </Grid.RowDefinitions>
 
         <!-- Z0 天穹虹璃动态星海画布：5 团绚丽极光星云 + 斜向棱镜光柱 + 双环正反旋转天球仪 + 闪烁星芒粒子 -->
-        <Grid Grid.RowSpan="2" IsHitTestVisible="False">
+        <Grid x:Name="AmbientCanvas" Grid.RowSpan="2" IsHitTestVisible="False">
             <!-- 1. 左上：电光极光青碧星云 -->
             <Ellipse x:Name="AuroraOrb1" Width="1060" Height="1060"
                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-280,-340,0,0">
@@ -491,6 +492,9 @@
                         </ToggleSwitch.Resources>
                     </ToggleSwitch>
                 </StackPanel>
+                <Button x:Name="VisualModeBtn" Content="✦ 天穹虹璃" Click="VisualModeBtn_Click" Style="{StaticResource TopPill}"
+                        AutomationProperties.AutomationId="VisualModeBtn"
+                        ToolTipService.ToolTip="一键切换视觉模式：✦ 天穹虹璃（满血极光动效）→ ☾ 静谧节能（暂停环境动画省电）→ ❖ 曜石影院（沉浸深黑）"/>
                 <Button x:Name="CheckUpdateBtn" Content="检查更新" Click="CheckUpdateBtn_Click" Style="{StaticResource TopPill}"
                         ToolTipService.ToolTip="从 GitHub 检查新版本并自动下载安装"/>
                 <Button x:Name="OpenVideoBtn" Content="✦ 打开视频" Click="OpenBtn_Click" Style="{StaticResource TopPrimary}"
@@ -738,6 +742,26 @@
                                 <!-- Z2 液态虹璃影院海报卡 -->
                                 <Border x:Name="CardRoot" Background="{StaticResource CardSurfaceBrush}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.2"
                                         CornerRadius="22" Padding="0">
+                                    <Border.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="播放视频" Tag="{Binding}" Click="CardMenuPlay_Click">
+                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="加入合集…" Tag="{Binding}" Click="CardMenuAddColl_Click">
+                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="打开文件所在位置" Tag="{Binding}" Click="CardMenuOpenFolder_Click">
+                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="复制标题" Tag="{Binding}" Click="CardMenuCopyTitle_Click">
+                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator/>
+                                            <MenuFlyoutItem Text="删除视频" Tag="{Binding}" Click="CardMenuDelete_Click" Foreground="#FF8CB4">
+                                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" Foreground="#FF8CB4"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </Border.ContextFlyout>
                                     <StackPanel>
                                         <!-- 精确 GPU 圆角裁剪封面（放大 1.07x + 悬停全息扫光零溢出） -->
                                         <Grid x:Name="CoverClipHost" Height="158" Background="{Binding ThumbBrush}">
@@ -791,11 +815,28 @@
                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Border>
                                             </Border>
+                                            <!-- 断点续播微胶囊（左上） -->
+                                            <Border Visibility="{Binding ResumeVis}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,9,0,0"
+                                                    CornerRadius="9" Padding="8,2.5" Background="#CC122250" BorderBrush="#887AF8FF" BorderThickness="1" IsHitTestVisible="False">
+                                                <TextBlock Text="{Binding ResumeBadgeText}" Foreground="#98FAFF" FontSize="10" FontWeight="Bold"/>
+                                            </Border>
                                             <!-- 时长微胶囊 -->
                                             <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,9"
                                                     CornerRadius="9" Padding="8,2.5" Background="#CC101E4A" BorderBrush="#749AF4FF" BorderThickness="1">
                                                 <TextBlock Text="{Binding Duration}" Foreground="#FFFFFF" FontSize="10.5" FontWeight="Bold"/>
                                             </Border>
+                                            <!-- 底部极光断点续播进度光条 -->
+                                            <Grid Visibility="{Binding ResumeVis}" VerticalAlignment="Bottom" Height="3.5" Background="#48060A18" IsHitTestVisible="False">
+                                                <Border HorizontalAlignment="Left" Height="3.5" Width="{Binding ResumeBarWidth}" CornerRadius="0,2,2,0">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                            <GradientStop Color="#66F8FF" Offset="0"/>
+                                                            <GradientStop Color="#C494FF" Offset="0.6"/>
+                                                            <GradientStop Color="#FF8AD6" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                </Border>
+                                            </Grid>
                                             <Button Content="＋" Tag="{Binding}" Click="CardAddToCollection_Click"
                                                     Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,9,44,0"
                                                     Background="#DC183070" BorderBrush="#967AF8FF" BorderThickness="1.2" Foreground="#FFFFFF"
@@ -1320,5 +1361,37 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- 全局悬浮液态琉璃 Toast 通知胶囊（右下角，所有页签均可见） -->
+        <Border x:Name="GlobalToastBorder" Grid.RowSpan="2" Visibility="Collapsed"
+                AutomationProperties.AutomationId="GlobalToastBorder"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,26,24"
+                CornerRadius="18" Padding="16,11" MaxWidth="520"
+                BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1.3">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#EB14285E" Offset="0"/>
+                    <GradientStop Color="#EB242264" Offset="0.55"/>
+                    <GradientStop Color="#EB361D62" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock x:Name="GlobalToastIcon" Text="✦" Foreground="#7AF8FF" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+                <TextBlock x:Name="GlobalToastText" AutomationProperties.AutomationId="GlobalToastText"
+                           Text="" Foreground="#FFFFFF" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center"/>
+                <Button Content="✕" Click="GlobalToastClose_Click" Background="Transparent" BorderThickness="0"
+                        Foreground="#A8C6EA" Padding="4,2" FontSize="11" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 拖拽本地视频文件导入遮罩 -->
+        <Border x:Name="MainDropOverlay" Grid.RowSpan="2" Visibility="Collapsed" IsHitTestVisible="False"
+                Background="#B80D1B44" BorderBrush="#CC7AF8FF" BorderThickness="2.5" CornerRadius="22" Margin="18">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                <FontIcon Glyph="&#xE896;" FontSize="44" Foreground="#7AF8FF"/>
+                <TextBlock Text="松开鼠标即可导入视频到媒体库" Foreground="#FFFFFF" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="支持 MP4 / MKV / WebM / MOV / AVI / FLV · 自动截取高清封面" Foreground="#BFD8FA" FontSize="13" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

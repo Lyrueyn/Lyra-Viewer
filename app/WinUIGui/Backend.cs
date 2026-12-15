@@ -607,6 +607,122 @@ public static class Backend
         WriteSettingsObj(o);
     }
 
+    // ★ 视觉模式记忆（celestial=天穹虹璃 / eco=静谧节能 / obsidian=曜石影院）
+    public static string LoadVisualMode()
+    {
+        try
+        {
+            var o = ReadSettingsObj();
+            if (o["visual_mode"] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s))
+            {
+                string m = s.Trim().ToLowerInvariant();
+                if (m is "celestial" or "eco" or "obsidian") return m;
+            }
+        }
+        catch { }
+        return "celestial";
+    }
+
+    public static void SaveVisualMode(string mode)
+    {
+        try
+        {
+            var o = ReadSettingsObj();
+            o["visual_mode"] = mode;
+            WriteSettingsObj(o);
+        }
+        catch { }
+    }
+
+    // ★ 断点续播记忆（按规范化路径存储最近播放进度与总时长，供首页光条与视频窗自动续播使用）
+    private static string NormalizeMediaKey(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        try { return Path.GetFullPath(path).Trim().ToLowerInvariant(); }
+        catch { return path.Trim().ToLowerInvariant(); }
+    }
+
+    public static (long posMs, long durMs) LoadResumePosition(string path)
+    {
+        string key = NormalizeMediaKey(path);
+        if (string.IsNullOrEmpty(key)) return (0, 0);
+        try
+        {
+            var o = ReadSettingsObj();
+            if (o["resume_map"] is JsonObject map && map[key] is JsonObject rec)
+            {
+                long p = 0, d = 0;
+                if (rec["pos"] is JsonValue vp && vp.TryGetValue(out long pv)) p = pv;
+                if (rec["dur"] is JsonValue vd && vd.TryGetValue(out long dv)) d = dv;
+                return (p, d);
+            }
+        }
+        catch { }
+        return (0, 0);
+    }
+
+    public static Dictionary<string, (long posMs, long durMs)> LoadAllResumeProgress()
+    {
+        var res = new Dictionary<string, (long posMs, long durMs)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var o = ReadSettingsObj();
+            if (o["resume_map"] is JsonObject map)
+            {
+                foreach (var kv in map)
+                {
+                    if (kv.Value is not JsonObject rec) continue;
+                    long p = 0, d = 0;
+                    if (rec["pos"] is JsonValue vp && vp.TryGetValue(out long pv)) p = pv;
+                    if (rec["dur"] is JsonValue vd && vd.TryGetValue(out long dv)) d = dv;
+                    if (p > 0 && d > 0) res[kv.Key] = (p, d);
+                }
+            }
+        }
+        catch { }
+        return res;
+    }
+
+    public static void SaveResumePosition(string path, long posMs, long durMs)
+    {
+        string key = NormalizeMediaKey(path);
+        if (string.IsNullOrEmpty(key) || durMs <= 0) return;
+        try
+        {
+            var o = ReadSettingsObj();
+            var map = o["resume_map"] as JsonObject ?? new JsonObject();
+            o["resume_map"] = map;
+            double pct = (double)posMs / durMs;
+            // 片头 5s 内或已接近播完（剩余 <8s 或 >96%）则清除续播记录，下次从头看
+            if (posMs < 5000 || posMs >= durMs - 8000 || pct >= 0.96)
+            {
+                map.Remove(key);
+            }
+            else
+            {
+                map[key] = new JsonObject
+                {
+                    ["pos"] = posMs,
+                    ["dur"] = durMs,
+                    ["ts"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                };
+                // 控制体积：超过 400 条按最早更新时间清理
+                if (map.Count > 400)
+                {
+                    var oldest = map
+                        .Select(kv => (kv.Key, Ts: (kv.Value as JsonObject)?["ts"] is JsonValue tv && tv.TryGetValue(out long t) ? t : 0L))
+                        .OrderBy(x => x.Ts)
+                        .Take(map.Count - 360)
+                        .Select(x => x.Key)
+                        .ToList();
+                    foreach (var k in oldest) map.Remove(k);
+                }
+            }
+            WriteSettingsObj(o);
+        }
+        catch { }
+    }
+
     // 删除视频（本地文件 + 记录；delete_file 可选）
     public static async Task DeleteVideoAsync(int id, bool deleteFile = true)
     {

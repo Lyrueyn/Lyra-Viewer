@@ -107,6 +107,10 @@ public sealed partial class MainWindow : Window
     private string _searchQuery = "";
     private string _homeSortMode = "default";
     private string _extFilterMode = "all";
+    private string _visualMode = "celestial";
+    private bool _isMinimized;
+    private bool _ambientRunning;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toastTimer;
     private bool _suppressSearchEvent;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _cardOrderTimer;       // 首页排序保存防抖
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _playlistOrderTimer;   // 合集排序保存防抖
@@ -143,6 +147,7 @@ public sealed partial class MainWindow : Window
         CardGrid.PointerExited += CardGrid_PointerExited;
         CollItems.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CollItems_PointerMoved), true);
         CollItems.PointerExited += CollItems_PointerExited;
+        MotionHelper.AttachButtonSpring(VisualModeBtn);
         MotionHelper.AttachButtonSpring(CheckUpdateBtn);
         MotionHelper.AttachButtonSpring(OpenVideoBtn);
         MotionHelper.AttachButtonSpring(AddVideoBtn);
@@ -151,23 +156,25 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonSpring(DlNav);
         MotionHelper.AttachButtonSpring(CollNav);
         MotionHelper.AttachButtonSpring(ExtNav);
+        _visualMode = Backend.LoadVisualMode();
+        try
+        {
+            AppWindow.Changed += (_, args) =>
+            {
+                if (!args.DidPresenterChange) return;
+                bool min = AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter op &&
+                           op.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
+                if (min == _isMinimized) return;
+                _isMinimized = min;
+                SyncAmbientAnimations();
+            };
+        }
+        catch { }
         if (Content is FrameworkElement rootFe)
         {
             rootFe.Loaded += (_, _) =>
             {
-                MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4, AuroraOrb5);
-                MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 3);
-                MotionHelper.StartSlowSpin(LogoSpinHalo, 22, reverse: false);
-                MotionHelper.StartSlowSpin(AuroraStarRing, 32, reverse: false);
-                MotionHelper.StartSlowSpin(AuroraInnerRing, 24, reverse: true);
-                MotionHelper.StartStarTwinkle(TwinkleStar1, -9f, 4, 0);
-                MotionHelper.StartStarTwinkle(TwinkleStar2, -7f, 5, 900);
-                MotionHelper.StartStarTwinkle(TwinkleStar3, -10f, 6, 1700);
-                MotionHelper.StartStarTwinkle(TwinkleStar4, -8f, 4, 2400);
-                MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -340f, 1900f, 6, 24f);
-                MotionHelper.StartShimmerSweep(DlHeroBorder, DlHeroSheen, -340f, 1900f, 7, 24f);
-                MotionHelper.StartShimmerSweep(CollHeroBorder, CollHeroSheen, -340f, 1900f, 7, 24f);
-                MotionHelper.StartShimmerSweep(ExtHeroBorder, ExtHeroSheen, -340f, 1900f, 7, 24f);
+                ApplyVisualMode(_visualMode, save: false, showToast: false);
                 MotionHelper.EnsureRoundedClip(CollBanner, 22f);
                 MotionHelper.EnsureCardShadow(NavShadowHost, false);
                 MotionHelper.EnsureCardShadow(HomeHeroShadow, false);
@@ -228,6 +235,8 @@ public sealed partial class MainWindow : Window
             try { _poll?.Stop(); } catch { }
             try { _cardOrderTimer?.Stop(); } catch { }
             try { _playlistOrderTimer?.Stop(); } catch { }
+            try { _toastTimer?.Stop(); } catch { }
+            StopAllAmbientAnimations();
             try { _video?.Close(); } catch { }
             foreach (var h in _extHosts.ToList()) { try { h.Close(); } catch { } }
             Backend.Stop();
@@ -263,6 +272,7 @@ public sealed partial class MainWindow : Window
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("videos", out var arr))
             {
                 int i = 0;
+                var resumeMap = Backend.LoadAllResumeProgress();
                 foreach (var v in arr.EnumerateArray())
                 {
                     string title = GetStr(v, "title");
@@ -271,7 +281,7 @@ public sealed partial class MainWindow : Window
                     string bvid = GetStr(v, "bvid");
                     // ★ 封面：后端在下载时抓好的本地图片（含旧路径本地兜底 + 544px 限宽解码缓存）
                     ImageSource? cover = LoadCoverBitmap(GetStr(v, "cover_path"), bvid);
-                    items.Add(new VideoItem
+                    var vi = new VideoItem
                     {
                         Title = title,
                         Author = string.IsNullOrEmpty(GetStr(v, "up_name")) ? "B站视频" : GetStr(v, "up_name"),
@@ -286,7 +296,9 @@ public sealed partial class MainWindow : Window
                         Cover = cover,
                         ThumbText = title,
                         ThumbBrush = ThumbColors[i++ % ThumbColors.Length],
-                    });
+                    };
+                    ApplyResumeFromMap(vi, resumeMap);
+                    items.Add(vi);
                 }
                 fromBackend = true;
             }
@@ -1135,6 +1147,7 @@ public sealed partial class MainWindow : Window
             //   否则只会删掉"画质最高"那一条，留下同视频的其它画质（看起来像没删干净）。
             if (!string.IsNullOrEmpty(vi.Bvid)) await Backend.DeleteVideoByBvidAsync(vi.Bvid, vi.Page);
             else await Backend.DeleteVideoAsync(vi.Id);
+            ShowStatus($"已删除《{vi.Title}》");
             LoadVideosAsync();
         }
         catch (Exception ex) { ShowStatus("删除失败：" + ex.Message); }
@@ -1179,7 +1192,264 @@ public sealed partial class MainWindow : Window
         return await dlg.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    private void ShowStatus(string msg) => CollTitle.Text = msg;
+    private static void ApplyResumeFromMap(VideoItem vi, Dictionary<string, (long posMs, long durMs)> map)
+    {
+        if (string.IsNullOrWhiteSpace(vi.FilePath)) return;
+        string key;
+        try { key = Path.GetFullPath(vi.FilePath).Trim().ToLowerInvariant(); }
+        catch { key = vi.FilePath.Trim().ToLowerInvariant(); }
+        if (map.TryGetValue(key, out var rec))
+            vi.ApplyResume(rec.posMs, rec.durMs > 0 ? rec.durMs : vi.DurationMs);
+        else
+            vi.ApplyResume(0, 0);
+    }
+
+    public void RefreshResumeProgressUi()
+    {
+        try
+        {
+            var map = Backend.LoadAllResumeProgress();
+            foreach (var vi in _allCards) ApplyResumeFromMap(vi, map);
+            foreach (var vi in _cards) ApplyResumeFromMap(vi, map);
+        }
+        catch { }
+    }
+
+    // ================= ★ 视觉模式切换（天穹虹璃 / 静谧节能 / 曜石影院）+ 后台自动暂停动画 =================
+    private void StartAllAmbientAnimations()
+    {
+        if (_ambientRunning) return;
+        _ambientRunning = true;
+        MotionHelper.StartAuroraBreathing(AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4, AuroraOrb5);
+        MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 3);
+        MotionHelper.StartSlowSpin(LogoSpinHalo, 22, reverse: false);
+        MotionHelper.StartSlowSpin(AuroraStarRing, 32, reverse: false);
+        MotionHelper.StartSlowSpin(AuroraInnerRing, 24, reverse: true);
+        MotionHelper.StartStarTwinkle(TwinkleStar1, -9f, 4, 0);
+        MotionHelper.StartStarTwinkle(TwinkleStar2, -7f, 5, 900);
+        MotionHelper.StartStarTwinkle(TwinkleStar3, -10f, 6, 1700);
+        MotionHelper.StartStarTwinkle(TwinkleStar4, -8f, 4, 2400);
+        MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -340f, 1900f, 6, 24f);
+        MotionHelper.StartShimmerSweep(DlHeroBorder, DlHeroSheen, -340f, 1900f, 7, 24f);
+        MotionHelper.StartShimmerSweep(CollHeroBorder, CollHeroSheen, -340f, 1900f, 7, 24f);
+        MotionHelper.StartShimmerSweep(ExtHeroBorder, ExtHeroSheen, -340f, 1900f, 7, 24f);
+    }
+
+    private void StopAllAmbientAnimations()
+    {
+        if (!_ambientRunning) return;
+        _ambientRunning = false;
+        MotionHelper.StopAmbientAnimations(
+            AuroraOrb1, AuroraOrb2, AuroraOrb3, AuroraOrb4, AuroraOrb5,
+            LogoHalo, LogoSpinHalo, AuroraStarRing, AuroraInnerRing,
+            TwinkleStar1, TwinkleStar2, TwinkleStar3, TwinkleStar4,
+            HomeHeroSheen, DlHeroSheen, CollHeroSheen, ExtHeroSheen);
+        try { HomeHeroSheen.Opacity = 0; DlHeroSheen.Opacity = 0; CollHeroSheen.Opacity = 0; ExtHeroSheen.Opacity = 0; } catch { }
+    }
+
+    private void SyncAmbientAnimations()
+    {
+        bool shouldRun = !_isMinimized && _visualMode == "celestial";
+        if (shouldRun) StartAllAmbientAnimations();
+        else StopAllAmbientAnimations();
+    }
+
+    private static LinearGradientBrush MakeShellBg(params (byte r, byte g, byte b, double off)[] stops)
+    {
+        var br = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        foreach (var s in stops)
+            br.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(255, s.r, s.g, s.b), Offset = s.off });
+        return br;
+    }
+
+    private void ApplyVisualMode(string mode, bool save, bool showToast)
+    {
+        _visualMode = mode is "celestial" or "eco" or "obsidian" ? mode : "celestial";
+        if (save) Backend.SaveVisualMode(_visualMode);
+        try
+        {
+            if (_visualMode == "obsidian")
+            {
+                VisualModeBtn.Content = "❖ 曜石影院";
+                RootShell.Background = MakeShellBg((0x07, 0x0A, 0x16, 0), (0x0B, 0x10, 0x22, 0.55), (0x12, 0x0E, 0x24, 1));
+                AmbientCanvas.Opacity = 0.22;
+            }
+            else if (_visualMode == "eco")
+            {
+                VisualModeBtn.Content = "☾ 静谧节能";
+                RootShell.Background = MakeShellBg((0x0E, 0x1C, 0x44, 0), (0x17, 0x24, 0x5A, 0.38), (0x22, 0x19, 0x5B, 0.72), (0x2E, 0x15, 0x4E, 1));
+                AmbientCanvas.Opacity = 0.84;
+            }
+            else
+            {
+                VisualModeBtn.Content = "✦ 天穹虹璃";
+                RootShell.Background = MakeShellBg((0x0E, 0x1C, 0x44, 0), (0x17, 0x24, 0x5A, 0.38), (0x22, 0x19, 0x5B, 0.72), (0x2E, 0x15, 0x4E, 1));
+                AmbientCanvas.Opacity = 1.0;
+            }
+            SyncAmbientAnimations();
+            DispatcherQueue.TryEnqueue(UpdateTitleBarDragRegion);
+            if (showToast)
+            {
+                string desc = _visualMode switch
+                {
+                    "eco" => "已切换「静谧节能」：保留天穹色彩，暂停环境动画降 GPU 占用",
+                    "obsidian" => "已切换「曜石影院」：沉浸深黑影院画布",
+                    _ => "已切换「天穹虹璃」：满血星穹极光与全息流光特效",
+                };
+                ShowStatus(desc);
+            }
+        }
+        catch { }
+    }
+
+    private void VisualModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string next = _visualMode switch
+        {
+            "celestial" => "eco",
+            "eco" => "obsidian",
+            _ => "celestial",
+        };
+        ApplyVisualMode(next, save: true, showToast: true);
+    }
+
+    // ================= ★ 卡片右键菜单 + 拖拽视频入库 =================
+    private void CardMenuPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is VideoItem vi && !string.IsNullOrEmpty(vi.FilePath))
+            ShowVideo(vi.FilePath);
+    }
+
+    private async void CardMenuAddColl_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not VideoItem vi || vi.Id <= 0)
+        {
+            ShowStatus("仅库内视频可加入合集（请先导入视频库）");
+            return;
+        }
+        await PlaylistMenu.ShowAsync(CardGrid, vi.Id, vi.Title, RootXamlRoot, name =>
+        {
+            if (name == "__fail__") ShowStatus("仅库内视频可加入合集");
+            else if (name.StartsWith("__err__")) ShowStatus("加入合集失败：" + name.Substring(7));
+            else if (name.StartsWith("__dup__")) ShowStatus($"《{vi.Title}》已经在合集「{name.Substring(7)}」里了");
+            else { ShowStatus($"已加入合集「{name}」"); LoadPlaylistsAsync(); }
+        });
+    }
+
+    private void CardMenuOpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not VideoItem vi || string.IsNullOrEmpty(vi.FilePath)) return;
+        try
+        {
+            if (File.Exists(vi.FilePath))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{vi.FilePath}\"") { UseShellExecute = true });
+            else
+                ShowStatus("打开失败：文件不存在");
+        }
+        catch (Exception ex) { ShowStatus("打开目录失败：" + ex.Message); }
+    }
+
+    private void CardMenuCopyTitle_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not VideoItem vi || string.IsNullOrEmpty(vi.Title)) return;
+        try
+        {
+            var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            dp.SetText(vi.Title);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
+            ShowStatus($"已复制标题：{vi.Title}");
+        }
+        catch (Exception ex) { ShowStatus("复制失败：" + ex.Message); }
+    }
+
+    private void CardMenuDelete_Click(object sender, RoutedEventArgs e) => CardDelete_Click(sender, e);
+
+    private void Main_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "导入视频到璃鸢镜媒体库";
+            MainDropOverlay.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void Main_DragLeave(object sender, DragEventArgs e)
+    {
+        MainDropOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private async void Main_Drop(object sender, DragEventArgs e)
+    {
+        MainDropOverlay.Visibility = Visibility.Collapsed;
+        try
+        {
+            if (!e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
+            var items = await e.DataView.GetStorageItemsAsync();
+            var files = items.OfType<Windows.Storage.StorageFile>()
+                .Where(f => Exts.Contains(Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (files.Count == 0) { ShowStatus("未检测到支持的视频格式（支持 MP4/MKV/WebM/MOV/AVI/FLV）"); return; }
+
+            ShowStatus($"正在导入 {files.Count} 个本地视频并生成高清封面…");
+            int ok = 0, dup = 0;
+            foreach (var sf in files)
+            {
+                string resp = await Backend.ImportLocalVideoAsync(sf.Path, Path.GetFileNameWithoutExtension(sf.Path));
+                try
+                {
+                    using var doc = JsonDocument.Parse(resp);
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("ok", out var ov) && ov.ValueKind == JsonValueKind.True)
+                    {
+                        if (r.TryGetProperty("duplicate", out var dv) && dv.ValueKind == JsonValueKind.True) dup++;
+                        else ok++;
+                    }
+                }
+                catch { }
+            }
+            LoadVideosAsync();
+            if (ok > 0 && dup > 0) ShowStatus($"已导入 {ok} 个视频并截取封面（{dup} 个已在库中）");
+            else if (ok > 0) ShowStatus($"已成功导入 {ok} 个视频并自动生成高清封面");
+            else if (dup > 0) ShowStatus($"所选 {dup} 个视频已在视频库中");
+            else ShowStatus("导入失败：请确认后端服务已就绪");
+        }
+        catch (Exception ex) { ShowStatus("拖拽导入失败：" + ex.Message); }
+    }
+
+    // ================= ★ 全局玻璃 Toast 通知（替代旧版只写隐藏 CollTitle 的 ShowStatus） =================
+    private void ShowStatus(string msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg)) return;
+        try
+        {
+            bool isErr = msg.Contains("失败") || msg.Contains("错误") || msg.Contains("仅库内") || msg.Contains("仅可");
+            bool isOk = msg.Contains("已加入") || msg.Contains("已成功") || msg.Contains("已导入") || msg.Contains("已复制") || msg.Contains("已删除") || msg.Contains("已切换");
+            GlobalToastIcon.Text = isErr ? "⚠" : (isOk ? "✓" : "✦");
+            GlobalToastIcon.Foreground = new SolidColorBrush(isErr
+                ? Windows.UI.Color.FromArgb(255, 0xFF, 0x8C, 0xB4)
+                : (isOk ? Windows.UI.Color.FromArgb(255, 0x6C, 0xFF, 0xB8)
+                        : Windows.UI.Color.FromArgb(255, 0x7A, 0xF8, 0xFF)));
+            GlobalToastText.Text = msg;
+            GlobalToastBorder.Visibility = Visibility.Visible;
+            MotionHelper.AnimateFadePop(GlobalToastBorder, true);
+            if (_toastTimer == null)
+            {
+                _toastTimer = DispatcherQueue.CreateTimer();
+                _toastTimer.Interval = TimeSpan.FromMilliseconds(3800);
+                _toastTimer.IsRepeating = false;
+                _toastTimer.Tick += (_, _) => { try { GlobalToastBorder.Visibility = Visibility.Collapsed; } catch { } };
+            }
+            _toastTimer.Stop();
+            _toastTimer.Start();
+        }
+        catch { }
+    }
+
+    private void GlobalToastClose_Click(object sender, RoutedEventArgs e)
+    {
+        try { GlobalToastBorder.Visibility = Visibility.Collapsed; _toastTimer?.Stop(); } catch { }
+    }
 
     private async void NewPlaylist_Click(object sender, RoutedEventArgs e)
     {

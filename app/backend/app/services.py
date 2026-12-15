@@ -2092,8 +2092,39 @@ def import_local_video(path: str, title: str = "") -> dict:
             (name, str(dst), pub_time, src_key),
         )
         vid = int(cur.lastrowid)
+
+    # 自动探测时长并用 ffmpeg 截取第 10% 关键帧作为高清封面
+    cover_str = ""
+    dur_ms = 0
+    try:
+        dur_ms = _video_duration_ms({"id": vid, "duration": 0, "local_path": str(dst)})
+        seek_sec = max(1.0, min(60.0, (dur_ms / 1000.0) * 0.10)) if dur_ms > 5000 else 1.0
+        COVER_DIR.mkdir(parents=True, exist_ok=True)
+        cover_dst = COVER_DIR / f"local_{vid}.jpg"
+        ff = _find_ffmpeg()
+        import subprocess
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        r = subprocess.run(
+            [ff, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{seek_sec:.2f}",
+             "-i", str(dst), "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "2", str(cover_dst)],
+            capture_output=True, timeout=25, **kw,
+        )
+        if r.returncode != 0 or not cover_dst.exists() or cover_dst.stat().st_size < 512:
+            # 兜底：短片或 seek 落空时直接取首帧
+            subprocess.run(
+                [ff, "-hide_banner", "-loglevel", "error", "-y", "-i", str(dst),
+                 "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "2", str(cover_dst)],
+                capture_output=True, timeout=25, **kw,
+            )
+        if cover_dst.exists() and cover_dst.stat().st_size >= 512:
+            cover_str = str(cover_dst)
+            with get_conn() as c:
+                c.execute("UPDATE videos SET cover_path=? WHERE id=?", (cover_str, vid))
+    except Exception:
+        pass
+
     return {"ok": True, "video_id": vid, "duplicate": False, "copied_to": str(dst),
-            "pub_time": pub_time}
+            "pub_time": pub_time, "cover_path": cover_str, "duration": dur_ms}
 
 
 def update_video_desc(video_id: int, desc: str) -> dict:

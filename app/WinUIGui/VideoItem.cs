@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Media;
 namespace WinUIGui;
 
 // B站首页视频卡片的数据模型
-public class VideoItem
+public class VideoItem : System.ComponentModel.INotifyPropertyChanged
 {
     public string Title { get; set; } = "";
     public string Author { get; set; } = "";
@@ -26,4 +26,45 @@ public class VideoItem
     public string ThumbText { get; set; } = "";
     // 封面色（占位），前台卡片背景用
     public Brush ThumbBrush { get; set; } = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 42, 42, 42));
+
+    // ★ 断点续播进度光条（卡片宽 272）
+    private double _resumeBarWidth;
+    public double ResumeBarWidth
+    {
+        get => _resumeBarWidth;
+        private set { if (Math.Abs(_resumeBarWidth - value) > 0.5) { _resumeBarWidth = value; OnPC(nameof(ResumeBarWidth)); } }
+    }
+    private string _resumeBadgeText = "";
+    public string ResumeBadgeText
+    {
+        get => _resumeBadgeText;
+        private set { if (_resumeBadgeText != value) { _resumeBadgeText = value; OnPC(nameof(ResumeBadgeText)); } }
+    }
+    private Visibility _resumeVis = Visibility.Collapsed;
+    public Visibility ResumeVis
+    {
+        get => _resumeVis;
+        private set { if (_resumeVis != value) { _resumeVis = value; OnPC(nameof(ResumeVis)); } }
+    }
+
+    public void ApplyResume(long posMs, long durMs)
+    {
+        if (posMs >= 5000 && durMs > 0 && posMs < durMs - 5000)
+        {
+            double frac = Math.Clamp((double)posMs / durMs, 0.03, 1.0);
+            ResumeBarWidth = Math.Round(272.0 * frac);
+            long s = posMs / 1000;
+            ResumeBadgeText = $"续播 {s / 60:D2}:{s % 60:D2}";
+            ResumeVis = Visibility.Visible;
+        }
+        else
+        {
+            ResumeBarWidth = 0;
+            ResumeBadgeText = "";
+            ResumeVis = Visibility.Collapsed;
+        }
+    }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    private void OnPC(string name) => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
 }
