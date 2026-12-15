@@ -727,8 +727,14 @@ static void draw_frame(DshEngine& e,int vw,int vh){
     ID3D11ShaderResourceView* vidSrv = e.videoSrv;
     std::unique_lock<std::recursive_mutex> vsrLk(g_vsrMtx, std::defer_lock);
     if(!useHdr && !g_vsrBusy.load() && vsrLk.try_lock()){
-        if(g_vsr.enabled && g_vsr.ready && g_vsr.outSrv)
-            vidSrv = (ID3D11ShaderResourceView*)g_vsr.outSrv;
+        // ★ 换到更高画质后，当前源可能已经不需要 VSR（例如 1080p→4K）：
+        //   此时 vsr_prepare() 不会重新初始化，g_vsr.ready/outSrv 仍指向上一部视频的旧输出纹理。
+        //   如果直接采样旧 outSrv，画面会冻结在上一帧，而音频正常。必须校验当前目标尺寸。
+        if(g_vsr.enabled && g_vsr.ready && g_vsr.outSrv){
+            int wantW=0,wantH=0;
+            if(vsr_calc_target(wantW,wantH) && g_vsr.outW==wantW && g_vsr.outH==wantH)
+                vidSrv = (ID3D11ShaderResourceView*)g_vsr.outSrv;
+        }
     }
     e.ctx->PSSetShader(useHdr ? e.psHdr : e.ps, nullptr, 0);
     if(useHdr){
