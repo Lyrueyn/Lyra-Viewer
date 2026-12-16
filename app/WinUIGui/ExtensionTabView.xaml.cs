@@ -47,6 +47,8 @@ namespace WinUIGui
                 NewFileBtn.Content = def.Library.NewLabel;
                 NewFileBtn.Visibility = Visibility.Visible;
             }
+            if (string.Equals(def.Info.Id, "epub", StringComparison.OrdinalIgnoreCase) && !EpubEditorInstalled())
+                NewFileBtn.Visibility = Visibility.Collapsed;
             MotionHelper.AttachButtonSpring(OpenFileBtn);
             MotionHelper.AttachButtonSpring(AddFileBtn);
             MotionHelper.AttachButtonSpring(NewFileBtn);
@@ -177,6 +179,16 @@ namespace WinUIGui
             }
         }
 
+        private static bool EpubEditorInstalled()
+        {
+            try
+            {
+                return ExtensionCatalog.LoadDefinitions().Any(d => d.IsEditorPlugin &&
+                    string.Equals(d.Info.Id, "epub-editor", StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return false; }
+        }
+
         public void Refresh()
         {
             try
@@ -193,7 +205,7 @@ namespace WinUIGui
                     EntryRel = x.EntryRel,
                     Cover = ExtensionLibraryService.LoadCover(x.CoverPath),
                     CoverButtonVisibility = _showActions ? Visibility.Visible : Visibility.Collapsed,
-                    EditButtonVisibility = !IsProjectMode && x.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase)
+                    EditButtonVisibility = !IsProjectMode && x.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) && EpubEditorInstalled()
                         ? Visibility.Visible : Visibility.Collapsed,
                 }).ToList();
                 ApplyFilterAndSort();
@@ -456,8 +468,8 @@ namespace WinUIGui
                         descBox,
                     },
                 },
-                PrimaryButtonText = "创建并进入编辑工坊",
-                SecondaryButtonText = "仅创建并阅读",
+                PrimaryButtonText = EpubEditorInstalled() ? "创建并进入编辑工坊" : "创建并阅读",
+                SecondaryButtonText = EpubEditorInstalled() ? "仅创建并阅读" : "",
                 CloseButtonText = "取消",
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = this.XamlRoot,
@@ -481,7 +493,7 @@ namespace WinUIGui
             Refresh();
             _ = EnsureCoverAsync(item, force: false);
             StatusText.Text = "已新建：" + item.Title;
-            OpenPath(item.Path, startEdit: res == ContentDialogResult.Primary);
+            OpenPath(item.Path, startEdit: EpubEditorInstalled() && res == ContentDialogResult.Primary);
         }
 
         /// <summary>
@@ -588,6 +600,11 @@ namespace WinUIGui
         {
             try
             {
+                if (startEdit && string.Equals(_def.Info.Id, "epub", StringComparison.OrdinalIgnoreCase) && !EpubEditorInstalled())
+                {
+                    startEdit = false;
+                    StatusText.Text = "未安装 EPUB 编辑器扩展，已按只读方式打开";
+                }
                 var missing = ExtensionCatalog.MissingRequires(_def);
                 if (missing.Count > 0)
                 {
@@ -715,7 +732,7 @@ namespace WinUIGui
             var readItem = new MenuFlyoutItem { Text = "沉浸阅读", Icon = new FontIcon { Glyph = "\uE82D" } };
             readItem.Click += (_, _) => OpenPath(card.Path, card.EntryRel);
             flyout.Items.Add(readItem);
-            if (!IsProjectMode && card.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            if (!IsProjectMode && card.Path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) && EpubEditorInstalled())
             {
                 var editItem = new MenuFlyoutItem { Text = "进入 EPUB 编辑工坊", Icon = new FontIcon { Glyph = "\uE70F" } };
                 editItem.Click += (_, _) => OpenPath(card.Path, card.EntryRel, startEdit: true);

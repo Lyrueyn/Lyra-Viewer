@@ -87,10 +87,9 @@
     clearTimeout(extEd.fallbackTimer);
     extEd.fallbackTimer = setTimeout(() => {
       if (extEd.ready || !extEd.open) return;
-      // 仅当独立插件确实未安装/无法加载时才优雅降级到内置编辑器
+      // 编辑器已移出主程序：绝不回退到内置编辑器
       closeExternalEpubEditor(false);
-      toast("未检测到独立 epub-editor 插件，已切换到内置编辑工坊", 2600);
-      openBuiltinEditorMode(false);
+      toast("未检测到 EPUB 编辑器扩展，请到扩展中心安装", 3200);
     }, 3600);
     return true;
   }
@@ -1440,14 +1439,18 @@
 
   /* ---------------- 阅读模式 <-> 编辑工坊 切换 ---------------- */
   async function openEditorMode(skipLoad = false) {
-    // 优先启动完整的独立 epub-editor 插件（含 CodeMirror / 写作时间线 / 字体嵌入 / 真实分页预览）
-    if (!skipLoad && HAS_EXTERNAL_EDITOR) {
+    // 编辑器已移出主程序：只允许独立 epub-editor 扩展启动，不存在内置编辑器回退
+    if (!HAS_EXTERNAL_EDITOR) {
+      toast("未安装 EPUB 编辑器扩展，请到扩展中心安装", 3200);
+      return;
+    }
+    if (!skipLoad) {
       const st = window.LyraEpubBridge && window.LyraEpubBridge.getState();
       if (st && st.book && st.book.rawBytes) {
         if (openExternalEpubEditor()) return;
       }
     }
-    return openBuiltinEditorMode(skipLoad);
+    toast("EPUB 编辑器扩展尚未就绪，请重新打开阅读器", 2800);
   }
 
   async function openBuiltinEditorMode(skipLoad = false) {
@@ -1759,6 +1762,13 @@
       }
     });
 
+    if (!HAS_EXTERNAL_EDITOR) {
+      for (const id of ["modeEditBtn", "newBookBtn", "emptyNewBtn"]) {
+        const el = $(id);
+        if (el) el.style.display = "none";
+      }
+    }
+
     // 监听阅读器载书完成：若带 ?startEdit=1 则自动进入编辑工坊
     if (window.LyraEpubBridge) {
       window.LyraEpubBridge.on("bookLoaded", () => {
@@ -1774,7 +1784,7 @@
     open: () => openEditorMode(false),
     close: () => openReaderMode(),
     toggleMode: () => ((ed.open || extEd.open) ? openReaderMode() : openEditorMode(false)),
-    createNew: createFreshWorkspace,
+    createNew: () => { if (HAS_EXTERNAL_EDITOR) return createFreshWorkspace(); toast("未安装 EPUB 编辑器扩展，请到扩展中心安装", 3200); },
     save: saveBackToBook,
     isOpen: () => ed.open || extEd.open,
   };

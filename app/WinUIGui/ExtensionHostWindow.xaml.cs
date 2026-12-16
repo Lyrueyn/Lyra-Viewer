@@ -215,12 +215,12 @@ namespace WinUIGui
                 }
                 if (string.Equals(_extensionId, "epub", StringComparison.OrdinalIgnoreCase))
                 {
-                    bool hasEpubEditor = true; // 内置星璃 EPUB 编辑工坊始终可用，同时兼容独立 epub-editor 扩展
+                    // 编辑器已移出主程序：只有扩展中心安装了 epub-editor 才可以进入编辑工坊
+                    bool hasEpubEditor = false;
                     try
                     {
-                        if (ExtensionCatalog.LoadDefinitions().Any(d => d.IsEditorPlugin &&
-                            string.Equals(d.Info.Id, "epub-editor", StringComparison.OrdinalIgnoreCase)))
-                            hasEpubEditor = true;
+                        hasEpubEditor = ExtensionCatalog.LoadDefinitions().Any(d => d.IsEditorPlugin &&
+                            string.Equals(d.Info.Id, "epub-editor", StringComparison.OrdinalIgnoreCase));
                     }
                     catch { }
                     query += "&epubEditor=" + (hasEpubEditor ? "1" : "0");
