@@ -12,6 +12,206 @@
   const queryParams = new URLSearchParams(location.search);
   const CAN_SAVE_HOST = queryParams.get("canSave") === "1" || !!queryParams.get("book");
   const START_EDIT = queryParams.get("startEdit") === "1";
+  const EXTENSIONS_ORIGIN = queryParams.get("extensionsOrigin") || "";
+  const HAS_EXTERNAL_EDITOR = !!EXTENSIONS_ORIGIN && queryParams.get("epubEditor") !== "0";
+
+  /* ---------------- 独立全功能 epub-editor 插件桥接（优先启动） ---------------- */
+  const extEd = {
+    open: false,
+    ready: false,
+    loadedAck: false,
+    loadToken: "",
+    loadTries: 0,
+    loadTimer: 0,
+    fallbackTimer: 0,
+    autoBytes: null,
+    autoName: "",
+  };
+
+  function sendExternalEditorLoad() {
+    const st = window.LyraEpubBridge && window.LyraEpubBridge.getState();
+    const book = st && st.book;
+    const frame = $("epubEditorFrame");
+    if (!book || !book.rawBytes || !frame || !frame.contentWindow) return;
+    const raw = book.rawBytes;
+    const buffer = raw instanceof ArrayBuffer
+      ? raw
+      : raw instanceof Uint8Array
+        ? raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
+        : new Uint8Array(raw).buffer;
+    extEd.loadToken = "load-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+    frame.contentWindow.postMessage({
+      type: "epub-editor-load",
+      token: extEd.loadToken,
+      name: book.fileName || st.fileName || "book.epub",
+      data: buffer,
+    }, "*");
+    extEd.loadTries = (extEd.loadTries || 0) + 1;
+    const ls = $("epubEditorOverlayStatus");
+    if (ls) ls.textContent = "正在载入书籍到专业 EPUB 编辑器…";
+    clearTimeout(extEd.loadTimer);
+    extEd.loadTimer = setTimeout(() => {
+      if (!extEd.loadedAck && extEd.loadTries < 3 && extEd.open) sendExternalEditorLoad();
+    }, 2200);
+  }
+
+  function openExternalEpubEditor() {
+    const st = window.LyraEpubBridge && window.LyraEpubBridge.getState();
+    if (!st || !st.book || !st.book.rawBytes) return false;
+    const overlay = $("epubEditorOverlay");
+    const frame = $("epubEditorFrame");
+    const loading = $("epubEditorLoading");
+    if (!overlay || !frame) return false;
+
+    extEd.open = true;
+    extEd.ready = false;
+    extEd.loadedAck = false;
+    extEd.loadTries = 0;
+    extEd.autoBytes = null;
+    extEd.autoName = "";
+    document.body.classList.remove("zen-mode");
+    document.body.classList.add("editor-open");
+    overlay.hidden = false;
+    if (loading) loading.hidden = false;
+    if ($("epubEditorOverlayStatus")) $("epubEditorOverlayStatus").textContent = "正在启动专业 EPUB 编辑器…";
+
+    const rp = st.prefs || {};
+    const q = "&readerTheme=" + encodeURIComponent(rp.theme || "celestial")
+      + "&readerFont=" + encodeURIComponent(String(rp.fontSize || 20))
+      + "&readerLine=" + encodeURIComponent(String(rp.lineHeight || 1.95))
+      + "&readerWidth=" + encodeURIComponent(String(rp.contentWidth || 880))
+      + "&readerBg=" + encodeURIComponent(rp.bg || "")
+      + "&readerFg=" + encodeURIComponent(rp.fg || "");
+    frame.src = EXTENSIONS_ORIGIN + "/epub-editor/index.html?embedded=1&v=" + encodeURIComponent("2.0.0-" + Date.now().toString(36)) + "&extensionsOrigin=" + encodeURIComponent(EXTENSIONS_ORIGIN) + q;
+
+    clearTimeout(extEd.fallbackTimer);
+    extEd.fallbackTimer = setTimeout(() => {
+      if (extEd.ready || !extEd.open) return;
+      // 仅当独立插件确实未安装/无法加载时才优雅降级到内置编辑器
+      closeExternalEpubEditor(false);
+      toast("未检测到独立 epub-editor 插件，已切换到内置编辑工坊", 2600);
+      openBuiltinEditorMode(false);
+    }, 3600);
+    return true;
+  }
+
+  function closeExternalEpubEditor(reloadAuto = true) {
+    clearTimeout(extEd.fallbackTimer);
+    clearTimeout(extEd.loadTimer);
+    extEd.open = false;
+    extEd.ready = false;
+    const overlay = $("epubEditorOverlay");
+    const frame = $("epubEditorFrame");
+    if (overlay) overlay.hidden = true;
+    if (frame) frame.src = "about:blank";
+    document.body.classList.remove("editor-open");
+    document.body.classList.add("mode-reader");
+    const auto = extEd.autoBytes;
+    const autoName = extEd.autoName;
+    extEd.autoBytes = null;
+    extEd.autoName = "";
+    if (reloadAuto && auto && window.LyraEpubBridge) {
+      const st = window.LyraEpubBridge.getState();
+      window.LyraEpubBridge.reloadFromBuffer(auto.buffer, autoName || st.fileName || "book.epub", st.spineIndex)
+        .then(() => toast("已载入最新保存的 EPUB 内容"))
+        .catch(() => { });
+    } else {
+      const st = window.LyraEpubBridge && window.LyraEpubBridge.getState();
+      if (st && st.paginator && st.ready) setTimeout(() => st.paginator.requestLayout({ keepAnchor: true }), 60);
+    }
+  }
+
+  function base64ToUint8(b64) {
+    const bin = atob(String(b64 || ""));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function bindExternalEditorBridge() {
+    const frame = $("epubEditorFrame");
+    if (!frame) return;
+    window.addEventListener("message", async (event) => {
+      if (!frame.contentWindow || event.source !== frame.contentWindow) return;
+      const d = event.data || {};
+      if (d.type === "epub-editor-ready") {
+        extEd.ready = true;
+        clearTimeout(extEd.fallbackTimer);
+        extEd.loadedAck = false;
+        extEd.loadTries = 0;
+        sendExternalEditorLoad();
+        return;
+      }
+      if (d.type === "epub-editor-loaded") {
+        if (d.token && d.token !== extEd.loadToken) return;
+        extEd.loadedAck = !!d.ok;
+        clearTimeout(extEd.loadTimer);
+        if ($("epubEditorLoading")) $("epubEditorLoading").hidden = true;
+        if (!d.ok) toast("EPUB 编辑器载入失败：" + (d.error || ""), 3500);
+        return;
+      }
+      if (d.type === "epub-editor-need-data") {
+        if (extEd.open) sendExternalEditorLoad();
+        return;
+      }
+      if (d.type === "epub-editor-close") {
+        closeExternalEpubEditor(true);
+        return;
+      }
+      if (d.type === "epub-editor-backup") {
+        try { if (d.path && d.data) await postHostRequest("host.file.save", { path: d.path, data: d.data }); } catch { }
+        return;
+      }
+      if (d.type === "epub-editor-saveAs") {
+        const reqId = d.saveAsId || "";
+        try {
+          const res = await postHostRequest("host.file.saveAs", {
+            suggestedName: d.suggestedName || "exported",
+            ext: d.ext || ".epub",
+            label: d.label || "EPUB 电子书",
+            data: d.data || "",
+          }, 60000);
+          frame.contentWindow.postMessage({ type: "epub-editor-saveAs-result", saveAsId: reqId, ...(res || {}) }, "*");
+        } catch (e) {
+          frame.contentWindow.postMessage({ type: "epub-editor-saveAs-result", saveAsId: reqId, ok: false, error: e.message || String(e) }, "*");
+        }
+        return;
+      }
+      if (d.type === "epub-editor-save") {
+        const saveId = d.saveId || "";
+        const ack = (ok, error) => {
+          try { frame.contentWindow.postMessage({ type: "epub-editor-saved", saveId, ok, error: error || "" }, "*"); } catch { }
+        };
+        try {
+          const rawSave = d.data;
+          const bytes = rawSave instanceof ArrayBuffer ? new Uint8Array(rawSave) : rawSave instanceof Uint8Array ? rawSave : base64ToUint8(rawSave);
+          const res = await postHostRequest("host.workspace.save", { data: uint8ToBase64(bytes) });
+          if (res && res.ok === false) throw new Error(res.error || "保存失败");
+          if (d.silent) {
+            extEd.autoBytes = bytes;
+            extEd.autoName = d.name || "book.epub";
+            ack(true);
+            return;
+          }
+          extEd.autoBytes = bytes;
+          extEd.autoName = d.name || "book.epub";
+          ack(true);
+          if (window.LyraEpubBridge) {
+            const st = window.LyraEpubBridge.getState();
+            window.LyraEpubBridge.setStatus("EPUB 已保存并同步书库", false);
+            if (!d.stayOpen) {
+              closeExternalEpubEditor(false);
+              await window.LyraEpubBridge.reloadFromBuffer(bytes.buffer, d.name || st.fileName || "book.epub", st.spineIndex);
+              toast("✓ EPUB 已原子保存并重新载入阅读视图");
+            }
+          }
+        } catch (e) {
+          ack(false, e && e.message ? e.message : String(e));
+        }
+        return;
+      }
+    });
+  }
 
   const CSS_PRESETS = {
     classic: `body {\n  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", Georgia, serif;\n  line-height: 1.95;\n  margin: 1.6em;\n}\nh1, h2, h3 { font-weight: 700; line-height: 1.38; margin: 1.2em 0 0.7em; }\nh1 { font-size: 1.6em; border-bottom: 1px solid rgba(130, 150, 180, 0.3); padding-bottom: 0.35em; }\np { margin: 0 0 1em; text-indent: 2em; text-align: justify; }\nblockquote { margin: 0.9em 0; padding: 0.6em 1.1em; border-left: 3px solid #66ccff; }\nimg { max-width: 100%; height: auto; display: block; margin: 1em auto; }\n`,
@@ -237,17 +437,28 @@
     }
     if (!ed.navPath) ed.navPath = joinPath(ed.opfDir, "nav.xhtml");
 
-    // 2. 载入章节（按 spine 顺序）
+    // 2. 载入章节（按 spine 顺序；优先严格 XHTML 解析，保证 <img>/<br>/<hr> 自闭合不报错）
     const spineSet = new Set();
     for (let i = 0; i < book.spine.length; i++) {
       const sp = book.spine[i];
       spineSet.add(sp.path);
       const raw = (await book.readText(sp.path, true)) || "";
-      const parsed = new DOMParser().parseFromString(raw, "text/html");
-      const cssHrefs = Array.from(parsed.querySelectorAll('link[rel="stylesheet"]'))
+      const parsedHtml = new DOMParser().parseFromString(raw, "text/html");
+      const cssHrefs = Array.from(parsedHtml.querySelectorAll('link[rel="stylesheet"]'))
         .map((l) => l.getAttribute("href")).filter(Boolean);
-      const body = parsed.body;
-      const bodyHtml = body ? body.innerHTML.trim() : "";
+      let bodyHtml = "";
+      const parsedXml = new DOMParser().parseFromString(raw, "application/xhtml+xml");
+      if (!parsedXml.querySelector("parsererror")) {
+        const xmlBody = Array.from(parsedXml.getElementsByTagName("*")).find((e) => e.localName === "body");
+        if (xmlBody) {
+          bodyHtml = new XMLSerializer().serializeToString(xmlBody)
+            .replace(/^<body[^>]*>/i, "").replace(/<\/body>$/i, "")
+            .replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, "").trim();
+        }
+      }
+      if (!bodyHtml) {
+        bodyHtml = parsedHtml.body ? serializeBodyAsXhtml(parsedHtml.body) : "";
+      }
       const title = (await book.sectionTitle(i).catch(() => "")) || (`第 ${i + 1} 章`);
       ed.chapters.push({
         id: sp.idref || ("chapter" + (i + 1)),
@@ -355,9 +566,28 @@
   function checkXmlValidity(xhtmlStr) {
     const doc = new DOMParser().parseFromString(xhtmlStr, "application/xhtml+xml");
     const err = doc.querySelector("parsererror");
-    if (!err) return { ok: true, message: "✓ XML 语法正常" };
-    const txt = (err.textContent || "XML 解析错误").replace(/\s+/g, " ").trim().slice(0, 120);
-    return { ok: false, message: "⚠ " + txt };
+    if (!err) return { ok: true, message: "✓ XML 语法正常", detail: "" };
+    const raw = (err.textContent || "XML 解析错误").replace(/\s+/g, " ").trim();
+    const loc = /line\s+(\d+)\s+at\s+column\s+(\d+)\s*:\s*(.+?)(?:Below is a rendering|$)/i.exec(raw);
+    if (loc) {
+      return {
+        ok: false,
+        message: `⚠ 第 ${loc[1]} 行第 ${loc[2]} 列：${loc[3].trim()}`,
+        detail: raw,
+      };
+    }
+    const clean = raw.replace(/^This page contains the following errors:\s*/i, "").replace(/Below is a rendering[\s\S]*$/i, "").trim();
+    return { ok: false, message: "⚠ " + (clean || "XML 语法错误"), detail: raw };
+  }
+
+  function autoFixSelfClosingXhtml(xmlStr) {
+    const bodyRaw = extractBodyFromXhtml(xmlStr);
+    const tmp = document.createElement("div");
+    tmp.innerHTML = bodyRaw;
+    const chap = ed.chapters[ed.activeChapterIdx];
+    if (!chap) return xmlStr;
+    chap.bodyHtml = serializeBodyAsXhtml(tmp);
+    return prettyFormatXml(wrapChapterXhtml(chap));
   }
 
   function prettyFormatXml(xml) {
@@ -559,9 +789,13 @@
   function updateXmlStatus(xmlStr) {
     const res = checkXmlValidity(xmlStr);
     const el = $("edXmlStatus");
-    if (!el) return;
-    el.textContent = res.message;
-    el.className = res.ok ? "xml-ok" : "xml-err";
+    if (el) {
+      el.textContent = res.message;
+      el.title = res.detail || res.message;
+      el.className = res.ok ? "xml-ok" : "xml-err";
+    }
+    const fixBtn = $("edAutoFixXmlBtn");
+    if (fixBtn) fixBtn.hidden = res.ok;
   }
 
   function schedulePreviewUpdate() {
@@ -569,19 +803,91 @@
     previewTimer = setTimeout(renderSplitPreview, 120);
   }
 
+  const PREVIEW_THEMES = {
+    parchment: { bg: "#f6efe2", fg: "#2c2419", heading: "#1c150c", dark: false },
+    celestial: { bg: "#0f172a", fg: "#e2ecff", heading: "#ffffff", dark: true },
+    paper: { bg: "#fcfbf9", fg: "#1e2329", heading: "#11161c", dark: false },
+    sage: { bg: "#e7f1e8", fg: "#1e3726", heading: "#13291b", dark: false },
+  };
+  let previewMode = "paged";
+  let previewPage = 0;
+  let previewTotal = 1;
+
+  function applyPreviewPagination() {
+    const frame = $("edPreviewFrame");
+    const doc = frame && frame.contentDocument;
+    if (!doc || !doc.body) return;
+    const content = doc.getElementById("ed-pv-content");
+    if (!content) return;
+    const w = Math.max(200, Math.floor(frame.clientWidth || 480));
+    const h = Math.max(200, Math.floor(frame.clientHeight || 580));
+    if (previewMode === "flow") {
+      content.style.columnWidth = "auto";
+      content.style.height = "auto";
+      content.style.overflow = "visible";
+      doc.documentElement.style.overflowY = "auto";
+      doc.body.style.overflowY = "auto";
+      previewPage = 0; previewTotal = 1;
+      $("edPreviewPageNav").hidden = true;
+      return;
+    }
+    const padX = 32, padY = 28, gap = 48;
+    const innerW = Math.max(160, w - padX * 2);
+    const innerH = Math.max(160, h - padY * 2);
+    doc.documentElement.style.overflow = "hidden";
+    doc.body.style.overflow = "hidden";
+    content.style.boxSizing = "border-box";
+    content.style.width = innerW + "px";
+    content.style.height = innerH + "px";
+    content.style.columnWidth = innerW + "px";
+    content.style.columnGap = gap + "px";
+    content.style.columnFill = "auto";
+    content.style.overflow = "hidden";
+    void content.offsetWidth;
+    const totalW = Math.max(innerW, content.scrollWidth || innerW);
+    previewTotal = Math.max(1, Math.ceil((totalW + gap) / (innerW + gap)));
+    previewPage = Math.max(0, Math.min(previewPage, previewTotal - 1));
+    content.scrollLeft = previewPage * (innerW + gap);
+    $("edPreviewPageNav").hidden = false;
+    $("edPreviewPageLabel").textContent = `${previewPage + 1} / ${previewTotal}`;
+    $("edPrevPageBtn").disabled = previewPage <= 0;
+    $("edNextPageBtn").disabled = previewPage >= previewTotal - 1;
+  }
+
   function renderSplitPreview() {
     if (ed.viewMode !== "split") return;
     const chap = ed.chapters[ed.activeChapterIdx];
     if (!chap) return;
+    const themeKey = ($("edPreviewTheme") && $("edPreviewTheme").value) || "parchment";
+    const th = PREVIEW_THEMES[themeKey] || PREVIEW_THEMES.parchment;
+    const bookBox = $("edPreviewBook");
+    if (bookBox) {
+      bookBox.classList.toggle("flow-mode", previewMode === "flow");
+      bookBox.style.background = th.bg;
+    }
     const bodyHtml = extractBodyFromXhtml($("edCodeArea").value);
     const resolved = resolveImagesForEditor(bodyHtml, chap.path);
     const allCss = Array.from(ed.cssFiles.values()).join("\n");
-    const doc = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><style>
-      body{background:#0f172a;color:#e6f0ff;font-family:"Noto Serif SC","Microsoft YaHei UI",serif;font-size:17px;line-height:1.9;padding:24px 28px;margin:0;}
-      img{max-width:100%;height:auto;border-radius:6px;}
+    const darkOverride = th.dark
+      ? `html,body,#ed-pv-content{background:${th.bg} !important;color:${th.fg} !important;}
+         #ed-pv-content h1,#ed-pv-content h2,#ed-pv-content h3,#ed-pv-content h4{color:${th.heading} !important;}
+         #ed-pv-content p,#ed-pv-content li,#ed-pv-content div,#ed-pv-content span,#ed-pv-content blockquote{color:${th.fg} !important;background-color:transparent !important;}
+         #ed-pv-content a{color:#7af8ff !important;}`
+      : `html,body,#ed-pv-content{background:${th.bg} !important;color:${th.fg} !important;}
+         #ed-pv-content h1,#ed-pv-content h2,#ed-pv-content h3{color:${th.heading} !important;}`;
+    const docHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><style>
       ${allCss}
-    </style></head><body>${resolved}</body></html>`;
-    $("edPreviewFrame").srcdoc = doc;
+      *{box-sizing:border-box;}
+      html,body{margin:0;padding:0;width:100%;height:100%;font-family:"Noto Serif SC","Source Han Serif SC","Microsoft YaHei UI",serif;font-size:17px;line-height:1.9;}
+      body{padding:28px 32px;}
+      #ed-pv-content p{margin:0 0 0.95em;text-indent:2em;text-align:justify;}
+      #ed-pv-content h1{font-size:1.55em;margin:0 0 0.75em;line-height:1.35;}
+      #ed-pv-content img{max-width:100%;max-height:76vh;height:auto;border-radius:6px;display:block;margin:0.8em auto;}
+      ${darkOverride}
+    </style></head><body><div id="ed-pv-content">${resolved}</div></body></html>`;
+    const frame = $("edPreviewFrame");
+    frame.onload = () => setTimeout(applyPreviewPagination, 30);
+    frame.srcdoc = docHtml;
   }
 
   function updateWordStats() {
@@ -1134,6 +1440,17 @@
 
   /* ---------------- 阅读模式 <-> 编辑工坊 切换 ---------------- */
   async function openEditorMode(skipLoad = false) {
+    // 优先启动完整的独立 epub-editor 插件（含 CodeMirror / 写作时间线 / 字体嵌入 / 真实分页预览）
+    if (!skipLoad && HAS_EXTERNAL_EDITOR) {
+      const st = window.LyraEpubBridge && window.LyraEpubBridge.getState();
+      if (st && st.book && st.book.rawBytes) {
+        if (openExternalEpubEditor()) return;
+      }
+    }
+    return openBuiltinEditorMode(skipLoad);
+  }
+
+  async function openBuiltinEditorMode(skipLoad = false) {
     if (!skipLoad) {
       const ok = await loadFromCurrentBook(false);
       if (!ok) {
@@ -1157,6 +1474,10 @@
   }
 
   async function openReaderMode() {
+    if (extEd.open) {
+      closeExternalEpubEditor(true);
+      return;
+    }
     if (ed.open && ed.dirty) {
       commitActiveEditorToModel();
       try {
@@ -1185,8 +1506,9 @@
 
   /* ---------------- 绑定所有编辑工坊事件 ---------------- */
   function bindEvents() {
-    $("modeReadBtn").addEventListener("click", () => { if (ed.open) openReaderMode(); });
-    $("modeEditBtn").addEventListener("click", () => { if (!ed.open) openEditorMode(false); });
+    bindExternalEditorBridge();
+    $("modeReadBtn").addEventListener("click", () => { if (ed.open || extEd.open) openReaderMode(); });
+    $("modeEditBtn").addEventListener("click", () => { if (!ed.open && !extEd.open) openEditorMode(false); });
     $("newBookBtn").addEventListener("click", () => createFreshWorkspace());
     $("emptyNewBtn").addEventListener("click", () => createFreshWorkspace());
     $("edNewBookBtn").addEventListener("click", () => createFreshWorkspace());
@@ -1294,6 +1616,27 @@
     });
 
     $("edAutoFormatBtn").addEventListener("click", autoFormatChineseChapter);
+    if ($("edAutoFixXmlBtn")) {
+      $("edAutoFixXmlBtn").addEventListener("click", () => {
+        const fixed = autoFixSelfClosingXhtml($("edCodeArea").value);
+        $("edCodeArea").value = fixed;
+        updateXmlStatus(fixed);
+        setDirty(true);
+        schedulePreviewUpdate();
+        toast("🔧 已自动补全 XHTML 自闭合标签");
+      });
+    }
+    document.querySelectorAll("#edPreviewModeSeg button").forEach((b) => {
+      b.addEventListener("click", () => {
+        previewMode = b.dataset.pmode || "paged";
+        previewPage = 0;
+        document.querySelectorAll("#edPreviewModeSeg button").forEach((x) => x.classList.toggle("active", x.dataset.pmode === previewMode));
+        renderSplitPreview();
+      });
+    });
+    if ($("edPreviewTheme")) $("edPreviewTheme").addEventListener("change", () => renderSplitPreview());
+    if ($("edPrevPageBtn")) $("edPrevPageBtn").addEventListener("click", () => { previewPage = Math.max(0, previewPage - 1); applyPreviewPagination(); });
+    if ($("edNextPageBtn")) $("edNextPageBtn").addEventListener("click", () => { previewPage = Math.min(previewTotal - 1, previewPage + 1); applyPreviewPagination(); });
     $("edFormatXmlBtn").addEventListener("click", () => {
       commitActiveEditorToModel();
       const chap = ed.chapters[ed.activeChapterIdx];
@@ -1430,10 +1773,10 @@
   window.LyraEpubEditor = {
     open: () => openEditorMode(false),
     close: () => openReaderMode(),
-    toggleMode: () => (ed.open ? openReaderMode() : openEditorMode(false)),
+    toggleMode: () => ((ed.open || extEd.open) ? openReaderMode() : openEditorMode(false)),
     createNew: createFreshWorkspace,
     save: saveBackToBook,
-    isOpen: () => ed.open,
+    isOpen: () => ed.open || extEd.open,
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindEvents);

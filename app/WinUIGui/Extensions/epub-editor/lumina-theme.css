@@ -1,0 +1,158 @@
+/* ============================================================================
+ * 璃鸢镜 · EPUB 编辑器 v2.0.0 — 星璃穹境 (Lumina 3D Atelier Glass Theme)
+ * 保留全部原版 6 套主题，新增旗舰「星璃穹境 (celestial)」与导出/增强控件样式。
+ * ============================================================================ */
+html[data-theme="celestial"] {
+  --bg: #070d1f;
+  --bg-deep: #060b1a;
+  --panel: rgba(14, 24, 56, 0.84);
+  --panel-2: rgba(24, 40, 86, 0.72);
+  --bar: rgba(12, 22, 52, 0.88);
+  --border: rgba(138, 224, 255, 0.26);
+  --line: rgba(138, 214, 255, 0.16);
+  --text: #eef5ff;
+  --muted: #9eb6da;
+  --accent: #72f4ff;
+  --accent-2: #a87eff;
+  --accent-ink: #071124;
+  --sel: rgba(114, 244, 255, 0.24);
+  --code-bg: #070e22;
+  --code-text: #e2eeff;
+  --card: #0f172a;
+  --shadow: 0 24px 64px rgba(2, 6, 22, 0.68);
+  --shadow-soft: 0 14px 36px rgba(2, 6, 22, 0.52);
+  --syn-tag: #78e8ff;
+  --syn-attr: #a8d8ff;
+  --syn-string: #8df0b8;
+  --syn-comment: #6e86aa;
+  --syn-keyword: #d49eff;
+  --syn-number: #ffe094;
+}
+
+html[data-theme="celestial"] body {
+  background:
+    radial-gradient(ellipse 72% 58% at 14% 8%, rgba(56, 152, 255, 0.24), transparent 62%),
+    radial-gradient(ellipse 65% 55% at 88% 12%, rgba(168, 92, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, rgba(28, 72, 160, 0.24), transparent 65%),
+    linear-gradient(145deg, #070d1f 0%, #0d1938 50%, #151236 100%);
+}
+
+html[data-theme="celestial"] #topbar {
+  background: linear-gradient(180deg, rgba(18, 32, 74, 0.90) 0%, rgba(12, 22, 52, 0.86) 100%);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(138, 224, 255, 0.24);
+  box-shadow: 0 8px 26px rgba(2, 6, 22, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+html[data-theme="celestial"] #topbar::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, #6cf8ff 20%, #be96ff 50%, #ff8cd8 78%, #ffe296 92%, transparent 100%);
+  pointer-events: none;
+}
+
+html[data-theme="celestial"] .brand {
+  background: linear-gradient(135deg, #7ef6ff 0%, #7db8ff 46%, #cf96ff 100%);
+  color: #071124;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(114, 244, 255, 0.30);
+}
+
+html[data-theme="celestial"] button.primary,
+html[data-theme="celestial"] #topbar button.primary {
+  background: linear-gradient(125deg, #7ef6ff 0%, #7db8ff 42%, #cf96ff 78%, #ff9cd8 100%);
+  color: #071124;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(114, 244, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+html[data-theme="celestial"] #sidebar,
+html[data-theme="celestial"] #sourcePane,
+html[data-theme="celestial"] #previewPane {
+  backdrop-filter: blur(18px);
+}
+html[data-theme="celestial"] #preview {
+  border: 1px solid rgba(146, 224, 255, 0.32);
+  border-radius: 16px;
+  box-shadow: 0 22px 58px rgba(2, 6, 22, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* 文档模式防溢出与星璃质感 */
+.doc-scroll {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.doc-editor {
+  flex: 0 0 auto;
+  height: auto !important;
+  overflow: visible;
+}
+html[data-theme="celestial"] .doc-pane {
+  background:
+    radial-gradient(ellipse 75% 60% at 50% 10%, rgba(114, 244, 255, 0.08), transparent 65%),
+    #0b1430;
+}
+html[data-theme="celestial"] .doc-editor {
+  background: #fbf7ef;
+  color: #2a241d;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(2, 6, 22, 0.65);
+}
+.doc-toolbar {
+  overflow-x: auto !important;
+  flex-wrap: nowrap;
+}
+.doc-toolbar::-webkit-scrollbar { height: 0; }
+.doc-toolbar button.accent-tool {
+  background: linear-gradient(125deg, rgba(114, 244, 255, 0.24), rgba(197, 150, 255, 0.24));
+  border-color: rgba(132, 240, 255, 0.46);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 顶部导出下拉菜单 */
+.export-wrap { position: relative; display: inline-flex; }
+.export-menu {
+  position: fixed;
+  top: 56px;
+  left: 240px;
+  z-index: 260;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(22px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.export-menu[hidden] { display: none !important; }
+.export-menu button {
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 12px;
+  color: var(--text);
+}
+.export-menu button:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+/* 资源弹窗星璃封面按钮 */
+.assets-gen-btn {
+  background: linear-gradient(125deg, var(--accent), var(--accent-2)) !important;
+  color: var(--accent-ink) !important;
+  border: 0 !important;
+  font-weight: 700 !important;
+  padding: 5px 12px !important;
+  border-radius: 7px !important;
+  font-size: 11px !important;
+}
+.assets-gen-btn:hover { filter: brightness(1.08); }

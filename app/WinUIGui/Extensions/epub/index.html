@@ -342,18 +342,41 @@
         <div id="edCodePane" class="ed-pane" hidden>
           <div class="ed-code-head">
             <span>XHTML 源码</span>
-            <span id="edXmlStatus" class="xml-ok">✓ XML 语法正常</span>
+            <div class="ed-xml-bar">
+              <span id="edXmlStatus" class="xml-ok">✓ XML 语法正常</span>
+              <button id="edAutoFixXmlBtn" class="mini-pill-btn" hidden title="自动修复未闭合的 img/br/hr 等 XHTML 空标签">🔧 修复闭合</button>
+            </div>
           </div>
           <textarea id="edCodeArea" spellcheck="false" aria-label="XHTML 源码编辑器"></textarea>
         </div>
 
-        <!-- 实时预览画布（分屏模式） -->
+        <!-- 实时书页预览画布（分屏模式） -->
         <div id="edPreviewPane" class="ed-pane" hidden>
           <div class="ed-code-head">
             <span>实时书页预览</span>
-            <span class="ed-preview-tip">自动同步当前样式表</span>
+            <div class="ed-preview-tools">
+              <div class="seg-group" id="edPreviewModeSeg">
+                <button data-pmode="paged" class="active">书页分页</button>
+                <button data-pmode="flow">连续滚动</button>
+              </div>
+              <div id="edPreviewPageNav" class="nav-pill">
+                <button id="edPrevPageBtn" class="mini-btn" title="上一页">‹</button>
+                <span id="edPreviewPageLabel" style="font-size:11px;padding:0 5px;color:#cfeaff;">1 / 1</span>
+                <button id="edNextPageBtn" class="mini-btn" title="下一页">›</button>
+              </div>
+              <select id="edPreviewTheme" title="预览书页主题">
+                <option value="parchment">羊皮典藏</option>
+                <option value="celestial">星璃暗夜</option>
+                <option value="paper">宣纸浅白</option>
+                <option value="sage">护眼翡翠</option>
+              </select>
+            </div>
           </div>
-          <iframe id="edPreviewFrame" sandbox="allow-same-origin" title="实时预览"></iframe>
+          <div class="ed-preview-stage">
+            <div id="edPreviewBook" class="ed-preview-book">
+              <iframe id="edPreviewFrame" sandbox="allow-same-origin" title="实时书页预览"></iframe>
+            </div>
+          </div>
         </div>
 
         <!-- CSS 样式表编辑画布 -->
@@ -396,6 +419,15 @@
     </div>
     <span id="progressText"></span>
   </footer>
+
+  <!-- 全功能独立 EPUB 编辑器插件嵌入层 (epub-editor) -->
+  <div id="epubEditorOverlay" class="epub-editor-overlay" hidden>
+    <div id="epubEditorLoading" class="epub-editor-loading">
+      <div class="spinner"></div>
+      <div id="epubEditorOverlayStatus">正在启动专业 EPUB 编辑器…</div>
+    </div>
+    <iframe id="epubEditorFrame" title="EPUB 编辑器"></iframe>
+  </div>
 </div>
 
 <!-- 图片灯箱 -->
