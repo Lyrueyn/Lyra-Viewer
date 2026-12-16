@@ -122,11 +122,76 @@
     return prefix + Date.now().toString(36) + "-" + (++state.prefsChangeCounter).toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
 
+  let loadingDelayTimer = 0;
+  let chapterTurnAnimTimer = 0;
+  const CH_TURN_CLASSES = [
+    "ch-turn-out-next", "ch-turn-out-prev",
+    "ch-turn-in-next", "ch-turn-in-prev",
+    "ch-turn-out-scroll-next", "ch-turn-out-scroll-prev",
+    "ch-turn-in-scroll-next", "ch-turn-in-scroll-prev",
+  ];
+  function cancelChapterTurnAnim() {
+    clearTimeout(chapterTurnAnimTimer);
+    chapterTurnAnimTimer = 0;
+    const frame = $("chapterFrame");
+    if (frame) frame.classList.remove(...CH_TURN_CLASSES);
+    const curtain = $("chapterTurnCurtain");
+    if (curtain) curtain.classList.remove("sweep-next", "sweep-prev");
+  }
+  function startChapterTurnOut(dir) {
+    cancelChapterTurnAnim();
+    const frame = $("chapterFrame");
+    if (!frame) return Promise.resolve();
+    const isScroll = state.prefs && state.prefs.layoutMode === "scroll";
+    const cls = isScroll
+      ? (dir >= 0 ? "ch-turn-out-scroll-next" : "ch-turn-out-scroll-prev")
+      : (dir >= 0 ? "ch-turn-out-next" : "ch-turn-out-prev");
+    void frame.offsetWidth;
+    frame.classList.add(cls);
+    return new Promise((resolve) => setTimeout(resolve, 95));
+  }
+  function playChapterTurnIn(dir) {
+    cancelChapterTurnAnim();
+    const frame = $("chapterFrame");
+    const curtain = $("chapterTurnCurtain");
+    if (!frame) return;
+    const isScroll = state.prefs && state.prefs.layoutMode === "scroll";
+    const cls = isScroll
+      ? (dir >= 0 ? "ch-turn-in-scroll-next" : "ch-turn-in-scroll-prev")
+      : (dir >= 0 ? "ch-turn-in-next" : "ch-turn-in-prev");
+    void frame.offsetWidth;
+    frame.classList.add(cls);
+    if (curtain && !isScroll) {
+      void curtain.offsetWidth;
+      curtain.classList.add(dir >= 0 ? "sweep-next" : "sweep-prev");
+    }
+    chapterTurnAnimTimer = setTimeout(() => {
+      frame.classList.remove(...CH_TURN_CLASSES);
+      if (curtain) curtain.classList.remove("sweep-next", "sweep-prev");
+      chapterTurnAnimTimer = 0;
+    }, 340);
+  }
   function showLoading(text) {
+    clearTimeout(loadingDelayTimer);
+    loadingDelayTimer = 0;
     $("loadingOverlay").classList.add("show");
     $("loadingText").textContent = text || "正在加载…";
   }
-  function hideLoading() { $("loadingOverlay").classList.remove("show"); }
+  function showLoadingDelayed(text, delayMs = 200) {
+    clearTimeout(loadingDelayTimer);
+    loadingDelayTimer = setTimeout(() => {
+      loadingDelayTimer = 0;
+      if (state.busy) {
+        $("loadingOverlay").classList.add("show");
+        $("loadingText").textContent = text || "正在加载…";
+      }
+    }, delayMs);
+  }
+  function hideLoading() {
+    clearTimeout(loadingDelayTimer);
+    loadingDelayTimer = 0;
+    $("loadingOverlay").classList.remove("show");
+  }
   function showError(message, retry) {
     $("errorBox").classList.add("show");
     $("errorText").textContent = message || "打开失败";
@@ -1035,7 +1100,7 @@
         }
         const nextChapter = dir > 0 ? nextReadableSpineIndex(state.spineIndex, 1) : nextReadableSpineIndex(state.spineIndex, -1);
         if (nextChapter >= 0) {
-          await navigateToSpine(nextChapter, { page: dir > 0 ? 0 : "last", save: true, reason: "turn", fromTurn: true });
+          await navigateToSpine(nextChapter, { page: dir > 0 ? 0 : "last", save: true, reason: "turn", fromTurn: true, turnDir: dir });
         } else {
           break;   // 到达书边界，剩余输入逐次丢弃
         }
@@ -1079,13 +1144,13 @@
       if (!state.book || state.finalizing) return;
       clearTurnQueue();
       const idx = nextReadableSpineIndex(state.spineIndex, -1);
-      if (idx >= 0) await navigateToSpine(idx, { page: "last", save: true, reason: "chapter-prev" });
+      if (idx >= 0) await navigateToSpine(idx, { page: "last", save: true, reason: "chapter-prev", turnDir: -1 });
     });
     $("chapterNext").addEventListener("click", async () => {
       if (!state.book || state.finalizing) return;
       clearTurnQueue();
       const idx = nextReadableSpineIndex(state.spineIndex, 1);
-      if (idx >= 0) await navigateToSpine(idx, { page: 0, save: true, reason: "chapter-next" });
+      if (idx >= 0) await navigateToSpine(idx, { page: 0, save: true, reason: "chapter-next", turnDir: 1 });
     });
     $("pageInput").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") { ev.preventDefault(); commitPageInput(); }
@@ -1242,12 +1307,22 @@
     state.busy = true;
     state.ready = false;
     state.pendingFrag = opts.fragment || "";
+    const shouldAnimateChapterTurn = !opts.restore && !state.prefs.reduceMotion && oldSpine >= 0 && oldSpine !== index;
+    const chapterTurnDir = Number.isFinite(opts.turnDir) ? (opts.turnDir >= 0 ? 1 : -1) : (index >= oldSpine ? 1 : -1);
+    let turnOutPromise = null;
     if (paginator) { try { paginator.invalidateLateImageLayout(); paginator.cancelAnimation(); paginator.clearHighlights(); } catch { } }
-    showLoading(opts.fromTurn ? "正在切章…" : "正在载入章节…");
+    if (shouldAnimateChapterTurn) {
+      showLoadingDelayed(opts.fromTurn ? "正在切章…" : "正在载入章节…", 200);
+      turnOutPromise = startChapterTurnOut(chapterTurnDir);
+    } else {
+      cancelChapterTurnAnim();
+      showLoading(opts.fromTurn ? "正在切章…" : "正在载入章节…");
+    }
     showPageFrame();
     await new Promise((r) => requestAnimationFrame(r));
     try {
       const prepared = await navBook.prepareSection(index);
+      if (turnOutPromise) await turnOutPromise;
       preparedForRelease = prepared;
       if (!navStillCurrent(gen, navBook, opts)) {
         try { (prepared.book || navBook).releaseTask(prepared.owner); } catch { }
@@ -1261,11 +1336,13 @@
         } else restoreNavView(oldView, oldSpine, oldPrepared, oldPageIndex, oldPageCount);
         if (gen === state.navGeneration) state.busy = false;
         if (!syncStateToPaginatorLive() && oldView) { try { await paginator.restoreLiveView(oldView, { isCancelled: () => state.book !== navBook || state.finalizing, isFinalizing: () => state.finalizing }); syncStateToPaginatorLive(); } catch { } }
+        cancelChapterTurnAnim();
         try { hideLoading(); } catch { }
         return false;
       }
       if (opts.searchContext && !isSearchContextCurrent(opts.searchContext)) {
         try { (prepared.book || navBook).releaseTask(prepared.owner); } catch { }
+        cancelChapterTurnAnim();
         setStatus("当前查询已经变化，旧的搜索结果不再切换正文", true);
         return false;
       }
@@ -1294,6 +1371,7 @@
         } else restoreNavView(oldView, oldSpine, oldPrepared, oldPageIndex, oldPageCount);
         if (gen === state.navGeneration) state.busy = false;
         if (!syncStateToPaginatorLive() && oldView) { try { await paginator.restoreLiveView(oldView, { isCancelled: () => state.book !== navBook || state.finalizing, isFinalizing: () => state.finalizing }); syncStateToPaginatorLive(); } catch { } }
+        cancelChapterTurnAnim();
         try { hideLoading(); } catch { }
         return false;
       }
@@ -1303,6 +1381,7 @@
           await restoreOldViewIfCurrent(gen, oldView, oldSpine, oldPrepared, oldPageIndex, oldPageCount);
           state.busy = false;
         }
+        cancelChapterTurnAnim();
         setStatus("当前查询已经变化，旧的搜索结果不再定位", true);
         return false;
       }
@@ -1340,6 +1419,7 @@
         try { paginator.clearHighlights(); } catch { }
         await restoreOldViewIfCurrent(gen, oldView, oldSpine, oldPrepared, oldPageIndex, oldPageCount);
         state.busy = false;
+        cancelChapterTurnAnim();
         try { hideLoading(); } catch { }
         return false;
       }
@@ -1348,6 +1428,11 @@
       rememberStablePosition();
       updateTocActive();
       updatePageUi();
+      if (shouldAnimateChapterTurn) {
+        playChapterTurnIn(chapterTurnDir);
+      } else {
+        cancelChapterTurnAnim();
+      }
       if (opts.save && state.modified) {
         await markInteraction();
         scheduleSave(80);
@@ -1356,6 +1441,7 @@
       processTurns();
       return true;
     } catch (e) {
+      cancelChapterTurnAnim();
       const releaseBook = (preparedForRelease && preparedForRelease.book) || (preparedForRelease && navBook) || navBook;
       if (!navStillCurrent(gen, navBook, opts)) { if (preparedForRelease) { try { releaseBook.releaseTask(preparedForRelease.owner); } catch { } } return false; }
       if (preparedForRelease) { try { releaseBook.releaseTask(preparedForRelease.owner); } catch { } }

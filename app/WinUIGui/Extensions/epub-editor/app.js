@@ -23,7 +23,7 @@
     writer: null, writerTab: "outline", writerOutlineId: "", writerTimelineId: "", writerEventId: "", writerEventNew: false,
   };
   let cm = null;
-  const THEMES = ["celestial", "lyra", "violet", "emerald", "sunset", "sakura", "light"];
+  const THEMES = ["celestial", "webstorm", "lyra", "violet", "emerald", "sunset", "sakura", "light"];
   const EDITOR_DEFAULT_FONT = '"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun","宋体",serif';
   function applyWrap(on) {
     state.wrap = !!on;
@@ -42,7 +42,7 @@
 
   function status(text, error) {
     const el = $("status");
-    if (el) { el.textContent = text || ""; el.style.color = error ? "#ff8a8a" : "#8b94a6"; }
+    if (el) { el.textContent = text || ""; el.style.color = error ? "var(--danger, #ff8a8a)" : "var(--muted)"; }
   }
   function setEmpty(show, text) {
     const el = $("empty");
@@ -131,13 +131,78 @@
 
   function isTextFile(rel) { return /\.(x?html?|css|js|mjs|xml|opf|ncx|svg|txt|md|json|smil)$/i.test(rel) || rel === "mimetype"; }
   function isHtmlFile(rel) { return /\.(x?html?|htm)$/i.test(rel); }
+  const EPUB_TAG_GROUPS = {
+    doc: ["html", "head", "body", "meta", "title", "link", "base", "package", "metadata", "manifest", "spine", "guide", "ncx", "navmap", "navpoint", "navlabel", "content"],
+    style: ["style"],
+    script: ["script", "noscript", "template"],
+    block: ["div", "section", "article", "header", "footer", "main", "aside", "nav", "figure", "figcaption", "details", "summary", "dialog", "hgroup"],
+    heading: ["h1", "h2", "h3", "h4", "h5", "h6"],
+    text: ["p", "blockquote", "pre", "code", "hr", "br", "abbr", "cite", "kbd", "samp", "small", "time", "mark", "address", "wbr"],
+    inline: ["a", "span", "strong", "em", "b", "i", "u", "s", "del", "ins", "sub", "sup", "ruby", "rt", "rp", "bdi", "bdo", "q", "var", "dfn"],
+    list: ["ul", "ol", "li", "dl", "dt", "dd", "menu", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col", "item", "itemref", "reference"],
+    form: ["form", "label", "input", "button", "select", "option", "optgroup", "textarea", "fieldset", "legend", "datalist", "output", "progress", "meter"],
+    media: ["img", "video", "audio", "canvas", "svg", "path", "g", "circle", "rect", "line", "polygon", "polyline", "ellipse", "defs", "use", "symbol", "picture", "source", "track", "iframe", "image"],
+  };
+  const EPUB_TAG_LOOKUP = (() => {
+    const map = {};
+    for (const [grp, names] of Object.entries(EPUB_TAG_GROUPS)) {
+      for (const n of names) map[n] = grp;
+    }
+    return map;
+  })();
+  function registerWebStormMarkupMode(modeName, baseModeName) {
+    if (!window.CodeMirror || CodeMirror.modes[modeName]) return;
+    CodeMirror.defineMode(modeName, function (config) {
+      const base = CodeMirror.getMode(config, baseModeName);
+      return {
+        startState: function () { return { inner: base.startState() }; },
+        copyState: function (st) { return { inner: base.copyState(st.inner) }; },
+        token: function (stream, st) {
+          const style = base.token(stream, st.inner);
+          const text = stream.current() || "";
+          if (style && style.indexOf("tag") >= 0) {
+            if (style.indexOf("bracket") >= 0) return style;
+            const cleaned = text.replace(/^<\/?/, "");
+            const m = cleaned.match(/^([a-zA-Z][\w:-]*)/);
+            if (m) {
+              const rawName = m[1].toLowerCase();
+              const localName = rawName.indexOf(":") >= 0 ? rawName.split(":").pop() : rawName;
+              const grp = EPUB_TAG_LOOKUP[localName] || (rawName.indexOf(":") >= 0 ? "ns" : (rawName.indexOf("-") > 0 ? "component" : "other"));
+              return style + " ht-" + grp;
+            }
+          }
+          if (style && style.indexOf("attribute") >= 0) {
+            const attr = text.trim().toLowerCase();
+            if (/^on[a-z]+$/.test(attr)) return style + " ws-attr-event";
+            if (attr === "id" || attr === "class" || attr === "style" || attr === "href" || attr === "src" || attr === "name" || attr === "xmlns" || attr.startsWith("xml:") || attr.startsWith("epub:")) return style + " ws-attr-core";
+            if (attr.startsWith("data-") || attr.startsWith("aria-")) return style + " ws-attr-data";
+          }
+          if (text && /^&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][\w-]*);$/.test(text)) {
+            return (style ? style + " " : "") + "ws-entity";
+          }
+          return style;
+        },
+        indent: function (st, textAfter, line) {
+          return base.indent ? base.indent(st.inner, textAfter, line) : CodeMirror.Pass;
+        },
+        blankLine: function (st) { if (base.blankLine) base.blankLine(st.inner); },
+        innerMode: function (st) { return { state: st.inner, mode: base }; },
+      };
+    });
+  }
   function modeFor(rel) {
     const ext = extOf(rel);
     if (ext === ".css") return "css";
     if (ext === ".js" || ext === ".mjs") return "javascript";
-    if (ext === ".xml" || ext === ".opf" || ext === ".ncx" || ext === ".svg" || ext === ".smil") return "xml";
-    if (/\.(x?html?|htm)$/i.test(rel)) return "htmlmixed";
+    if (ext === ".xml" || ext === ".opf" || ext === ".ncx" || ext === ".svg" || ext === ".smil") return "lyra-xml";
+    if (/\.(x?html?|htm)$/i.test(rel)) return "lyra-xhtml";
     return "text";
+  }
+  function modeLabelFor(rel) {
+    const m = modeFor(rel);
+    if (m === "lyra-xhtml") return "xhtml";
+    if (m === "lyra-xml") return "xml";
+    return m || "text";
   }
   function mimeFor(rel) {
     const ext = extOf(rel);
@@ -360,7 +425,7 @@
     if (isHtmlFile(rel)) state.previewTarget = rel;
     renderTree();
     $("currentFile").textContent = rel;
-    $("fileMode").textContent = modeFor(rel) || "text";
+    $("fileMode").textContent = modeLabelFor(rel);
     cm.setOption("readOnly", false);
     let doc = state.cmDocs.get(rel);
     if (!doc) { doc = CodeMirror.Doc(text, modeFor(rel)); state.cmDocs.set(rel, doc); }
@@ -2840,15 +2905,15 @@
       state.followReader = $("followReader").checked;
       try { localStorage.setItem("lyra.epubEditor.followReader", state.followReader ? "1" : "0"); } catch { }
       updatePreviewControls();
-      if (state.previewMode === "paged") rerenderPreview();
+      rerenderPreview();
     });
     $("flowBtn").addEventListener("click", () => { state.previewMode = "flow"; updatePreviewControls(); rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewMode", "flow"); } catch { } });
     $("pagedBtn").addEventListener("click", () => { state.previewMode = "paged"; updatePreviewControls(); rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewMode", "paged"); } catch { } });
     $("pagePrev").addEventListener("click", () => turnPreviewPage(-1));
     $("pageNext").addEventListener("click", () => turnPreviewPage(1));
-    $("previewTheme").addEventListener("change", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewTheme = $("previewTheme").value; updatePreviewControls(); if (state.previewMode === "paged") rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewTheme", state.previewTheme); } catch { } });
-    $("fontDown").addEventListener("click", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewFont = Math.max(14, state.previewFont - 1); updatePreviewControls(); if (state.previewMode === "paged") rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewFont", String(state.previewFont)); } catch { } });
-    $("fontUp").addEventListener("click", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewFont = Math.min(32, state.previewFont + 1); updatePreviewControls(); if (state.previewMode === "paged") rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewFont", String(state.previewFont)); } catch { } });
+    $("previewTheme").addEventListener("change", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewTheme = $("previewTheme").value; updatePreviewControls(); rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewTheme", state.previewTheme); } catch { } });
+    $("fontDown").addEventListener("click", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewFont = Math.max(14, state.previewFont - 1); updatePreviewControls(); rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewFont", String(state.previewFont)); } catch { } });
+    $("fontUp").addEventListener("click", () => { state.followReader = false; try { localStorage.setItem("lyra.epubEditor.followReader", "0"); } catch { } state.previewFont = Math.min(32, state.previewFont + 1); updatePreviewControls(); rerenderPreview(); try { localStorage.setItem("lyra.epubEditor.previewFont", String(state.previewFont)); } catch { } });
     try {
       state.previewMode = localStorage.getItem("lyra.epubEditor.previewMode") === "paged" ? "paged" : "flow";
       state.previewTheme = localStorage.getItem("lyra.epubEditor.previewTheme") || "sepia";
@@ -4587,8 +4652,10 @@
   }
 
   function initEditor() {
+    registerWebStormMarkupMode("lyra-xhtml", "htmlmixed");
+    registerWebStormMarkupMode("lyra-xml", "xml");
     cm = CodeMirror.fromTextArea($("code"), {
-      lineNumbers: true, mode: "htmlmixed", lineWrapping: false, indentUnit: 2,
+      lineNumbers: true, mode: "lyra-xhtml", lineWrapping: false, indentUnit: 2,
       viewportMargin: 40, autoCloseBrackets: true, matchBrackets: true,
       extraKeys: {
         "Ctrl-/": toggleEpubComment, "Cmd-/": toggleEpubComment,

@@ -548,7 +548,120 @@ body.zen-mode #zenTopBar.peek { transform: translateX(-50%) translateY(0); }
 }
 #pageFrame.spread-mode .book-gutter { display: block; }
 
-#chapterFrame { display: block; width: 100%; height: 100%; border: 0; background: transparent; position: relative; z-index: 1; }
+#chapterFrame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  position: relative;
+  z-index: 1;
+  will-change: transform, opacity;
+}
+
+/* 切章翻页动画（GPU 合成，支持单栏/双栏与滚动模式） */
+#chapterFrame.ch-turn-out-next {
+  animation: lyraChTurnOutNext 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+#chapterFrame.ch-turn-out-prev {
+  animation: lyraChTurnOutPrev 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+#chapterFrame.ch-turn-in-next {
+  animation: lyraChTurnInNext 310ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+#chapterFrame.ch-turn-in-prev {
+  animation: lyraChTurnInPrev 310ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+#chapterFrame.ch-turn-out-scroll-next {
+  animation: lyraChTurnOutScrollNext 110ms ease-in forwards;
+}
+#chapterFrame.ch-turn-out-scroll-prev {
+  animation: lyraChTurnOutScrollPrev 110ms ease-in forwards;
+}
+#chapterFrame.ch-turn-in-scroll-next {
+  animation: lyraChTurnInScrollNext 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+#chapterFrame.ch-turn-in-scroll-prev {
+  animation: lyraChTurnInScrollPrev 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes lyraChTurnOutNext {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0.28; transform: translate3d(-44px, 0, 0) scale(0.988); }
+}
+@keyframes lyraChTurnOutPrev {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0.28; transform: translate3d(44px, 0, 0) scale(0.988); }
+}
+@keyframes lyraChTurnInNext {
+  0%   { opacity: 0.16; transform: translate3d(68px, 0, 0) scale(0.986); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes lyraChTurnInPrev {
+  0%   { opacity: 0.16; transform: translate3d(-68px, 0, 0) scale(0.986); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes lyraChTurnOutScrollNext {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0.35; transform: translate3d(0, -24px, 0); }
+}
+@keyframes lyraChTurnOutScrollPrev {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0.35; transform: translate3d(0, 24px, 0); }
+}
+@keyframes lyraChTurnInScrollNext {
+  0%   { opacity: 0.2; transform: translate3d(0, 32px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes lyraChTurnInScrollPrev {
+  0%   { opacity: 0.2; transform: translate3d(0, -32px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* 立体书页折影扫光帘 */
+.chapter-turn-curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  will-change: transform, opacity;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(2, 8, 26, 0.34) 36%,
+    rgba(130, 232, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.10) 53%,
+    rgba(2, 8, 26, 0.22) 66%,
+    transparent 100%
+  );
+}
+#pageFrame.light-theme .chapter-turn-curtain {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(42, 32, 18, 0.16) 36%,
+    rgba(255, 252, 244, 0.42) 50%,
+    rgba(42, 32, 18, 0.10) 64%,
+    transparent 100%
+  );
+}
+.chapter-turn-curtain.sweep-next {
+  animation: lyraPageCurtainNext 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.chapter-turn-curtain.sweep-prev {
+  animation: lyraPageCurtainPrev 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes lyraPageCurtainNext {
+  0%   { opacity: 0.95; transform: translate3d(62%, 0, 0); }
+  75%  { opacity: 0.72; }
+  100% { opacity: 0; transform: translate3d(-62%, 0, 0); }
+}
+@keyframes lyraPageCurtainPrev {
+  0%   { opacity: 0.95; transform: translate3d(-62%, 0, 0); }
+  75%  { opacity: 0.72; }
+  100% { opacity: 0; transform: translate3d(62%, 0, 0); }
+}
 
 /* 选字高亮浮窗 */
 .hl-popover {

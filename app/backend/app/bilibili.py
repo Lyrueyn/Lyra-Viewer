@@ -854,21 +854,22 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
 
     2026-12 B 站 Akamai 节点开始拒绝 `Range: bytes=0-` 的开放式 Range 和不带 Range 的整文件 GET
     （直接返回 403 Access Denied），但 `bytes=0-0` / `bytes=0-65535` 这类有限 Range 正常。
-    所以这里先用 bytes=0-0 探测总大小，再按 1MB 有限区间逐块下载，既兼容防盗链，也能上报进度。
+    这里先用 bytes=0-0 探测总大小，再按 16MB 有限区间下载（每 1MB 上报一次进度）。
+    CDN 偶尔会在长连接中途重置；每个区间/读流都带重试，且保留已经写入的字节，从断点继续，
+    避免一次网络抖动就把整个任务打进 yt-dlp 回退（yt-dlp 对 B 站该 CDN 也会 403）。
     """
     base_headers = _headers()
 
     def _open(start: int, end: int):
         h = dict(base_headers)
         h["Range"] = "bytes={}-{}".format(start, end)
-        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30)
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=45)
 
     # 1) 探测总长度（有限 Range；同时拿到 200 的服务器则直接流式写整包）
     total = None
     try:
         with _open(0, 0) as r:
             if getattr(r, "status", 206) == 200:
-                # 服务器忽略 Range，直接返回了整包
                 with open(dest, "wb") as f:
                     done = 0
                     while True:
@@ -889,46 +890,75 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
 
     if total is not None and total <= 0:
         total = None
+    range_size = 16 * 1024 * 1024
 
-    # 2) 有限区间分块下载
+    def _open_with_retry(start: int, end: int):
+        last = None
+        for attempt in range(4):
+            try:
+                return _open(start, end)
+            except urllib.error.HTTPError as e:
+                if e.code == 416:
+                    raise
+                last = e
+            except Exception as e:
+                last = e
+            time.sleep(0.8 * (attempt + 1))
+        raise last
+
+    # 2) 16MB 有限区间分块下载；读流中断后从已落盘位置续传
     with open(dest, "wb") as f:
         done = 0
         start = 0
+        read_failures = 0
         while True:
-            end = (min(total - 1, start + chunk - 1) if total else start + chunk - 1)
+            end = (min(total - 1, start + range_size - 1) if total else start + range_size - 1)
             if total is not None and end < start:
                 break
+            wrote = 0
+            read_err = None
             try:
-                with _open(start, end) as r:
-                    if getattr(r, "status", 206) == 200:
-                        # 某块被服务器当作整包返回：直接读完，避免重复写入
-                        while True:
-                            b = r.read(chunk)
-                            if not b:
-                                break
-                            f.write(b); done += len(b)
-                            if progress_cb:
-                                progress_cb(done / (done + 1) if not total else min(1.0, done / total))
-                        return
-                    wrote = 0
+                r = _open_with_retry(start, end)
+            except urllib.error.HTTPError as e:
+                if e.code == 416:
+                    break
+                raise
+            with r:
+                if getattr(r, "status", 206) == 200:
                     while True:
                         b = r.read(chunk)
                         if not b:
                             break
-                        f.write(b); wrote += len(b); done += len(b)
+                        f.write(b); done += len(b); wrote += len(b)
                         if progress_cb:
-                            progress_cb(done / total if total else done / (done + 1))
-            except urllib.error.HTTPError as e:
-                if e.code == 416:
-                    break       # 已经到文件尾
-                raise
+                            progress_cb(min(1.0, done / total) if total else done / (done + 1))
+                    return
+                while True:
+                    try:
+                        b = r.read(chunk)
+                    except Exception as e:
+                        read_err = e
+                        break
+                    if not b:
+                        break
+                    f.write(b); wrote += len(b); done += len(b)
+                    if progress_cb:
+                        progress_cb(min(1.0, done / total) if total else done / (done + 1))
+            if wrote > 0:
+                start += wrote
+                read_failures = 0
+            if read_err is not None:
+                read_failures += 1
+                if read_failures >= 5:
+                    raise read_err
+                time.sleep(0.8 * read_failures)
+                continue
             if wrote <= 0:
                 break
-            start += wrote
             if total is not None and done >= total:
                 break
-            if total is None and wrote < chunk:
-                # 无法得知总长时，短块一般意味着最后一块；下一轮若 416 也会结束
+            if total is None and wrote < min(range_size, end - start + wrote + 1):
+                # 未知总长时，短包通常就是最后一块；继续下一轮让 416 收尾
                 pass
 
 def download_video(bvid: str, cid: int, out_dir: Path,
