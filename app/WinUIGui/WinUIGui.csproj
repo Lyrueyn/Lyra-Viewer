@@ -18,9 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- ★ 1.0.0 正式版：程序集/文件/产品版本（主页面显示这里的前三段） -->
-    <Version>4.4.0</Version>
-    <AssemblyVersion>4.4.0.0</AssemblyVersion>
-    <FileVersion>4.4.0.0</FileVersion>
+    <Version>4.9.3</Version>
+    <AssemblyVersion>4.9.3.0</AssemblyVersion>
+    <FileVersion>4.9.3.0</FileVersion>
     <Product>璃鸢镜</Product>
     <AssemblyTitle>璃鸢镜</AssemblyTitle>
     <Company>Lyrueyn</Company>
@@ -36,6 +36,8 @@
     <Content Include="Assets\StoreLogo.png" />
     <Content Include="Assets\AppIcon.ico" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <Content Include="Assets\Lyra*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\LyraLens.jpg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\bg_celestial_3d.jpg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -106,8 +108,8 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!-- 后端与影院会话均使用反射序列化，发布时保留模型元数据。 -->
+    <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\extension_catalog.json">
@@ -119,13 +121,6 @@
     </Content>
   </ItemGroup>
 </Project>
-
-
-
-
-
-
-
 
 
 

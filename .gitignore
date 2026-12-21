@@ -48,6 +48,7 @@ __pycache__/
 *.cube
 *.bmp
 *.jpg
+!app/WinUIGui/Assets/LyraLens.jpg
 *.jpeg
 _*.png
 *.log

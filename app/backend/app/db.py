@@ -177,10 +177,8 @@ def _migrate(conn) -> None:
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_danmaku_dm "
         "ON danmaku(video_id, dm_id) WHERE dm_id IS NOT NULL")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_vid_root ON comments(video_id, root, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_vid_top ON comments(video_id, reply_to, like_count DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_enhance_media ON enhance_tasks(media_type, media_id, status)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_enhance_parent ON enhance_tasks(parent_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_dl_url_status ON download_tasks(url, status)")
     # ★ 2026-10-14：seg.so 抓弹幕不带 id（dm_id 为空）→ 上面那条索引约束不到，
     #   每次重新下载/刷新都会整批追加一份（实测杜比演示片被灌 9 次：9621 行 / 去重仅 1066 行）。
@@ -237,6 +235,9 @@ def _migrate(conn) -> None:
     # parent_id：父增强任务 id（0=来自原始媒体），用于版本血缘/编号（降噪#1 → 降噪#1响度#1）
     if "parent_id" not in et_cols:
         conn.execute("ALTER TABLE enhance_tasks ADD COLUMN parent_id INTEGER DEFAULT 0")
+    # 新库也走迁移：先补齐 root、parent_id，再建立依赖这两列的索引。
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_comments_vid_root ON comments(video_id, root, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enhance_parent ON enhance_tasks(parent_id)")
     # ★ 2026-10-17（T27）：enhancers_json —— 增强链的**节点序列**（JSON 数组，如 ["soxr_hires","loudness"]）。
     #   决策：**一条链 = 一条 enhance_tasks 记录 + 节点序列**（不是一节点一条记录）。
     #   老的 enhancer 列保留（写第一个节点），兼容旧代码/旧记录（读取时用 _task_enhancers() 兼容两者）。

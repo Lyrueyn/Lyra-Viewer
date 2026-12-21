@@ -1004,7 +1004,7 @@ internal static class MotionHelper
         catch { }
     }
 
-    /// <summary>停止环境装饰元素的无限循环 GPU 动画（静谧节能模式或窗口最小化时后台 GPU 占用降至 0%）。</summary>
+    /// <summary>停止环境装饰。未启用位移的元素没有 Translation，先处理通用属性。</summary>
     public static void StopAmbientAnimations(params UIElement?[] elements)
     {
         foreach (var el in elements)
@@ -1013,12 +1013,23 @@ internal static class MotionHelper
             try
             {
                 var visual = ElementCompositionPreview.GetElementVisual(el);
-                visual.StopAnimation("Translation");
                 visual.StopAnimation("Opacity");
                 visual.StopAnimation("Scale");
                 visual.StopAnimation("RotationAngleInDegrees");
+                visual.StopAnimation("Translation");
             }
             catch { }
         }
+    }
+
+    // 只改变装饰图层的明暗；用单次关键帧而非指针移动定时器。
+    public static void FadeDetail(FrameworkElement detail, float target)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(detail);
+        if (!AnimationsEnabled) { visual.Opacity = target; return; }
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(1f, target);
+        fade.Duration = TimeSpan.FromMilliseconds(230);
+        visual.StartAnimation("Opacity", fade);
     }
 }

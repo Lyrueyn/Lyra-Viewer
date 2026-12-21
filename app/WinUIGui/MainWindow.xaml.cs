@@ -144,6 +144,7 @@ public sealed partial class MainWindow : Window
         {
             TopBar.Loaded += (_, _) => { TopBar.UpdateLayout(); UpdateTitleBarDragRegion(); };
             TopBar.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateTitleBarDragRegion);
+            RootShell.SizeChanged += (_, e) => ArrangeLibrary(e.NewSize.Width);
         }
         catch { }
         CardGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(CardGrid_PointerMoved), true);
@@ -158,9 +159,19 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonSpring(FeaturedShuffleBtn);
         MotionHelper.AttachButtonSpring(CookieDrawerToggleBtn);
         MotionHelper.AttachButtonSpring(HomeNav);
+        MotionHelper.AttachButtonSpring(UeCinemaBtn);
         MotionHelper.AttachButtonSpring(DlNav);
         MotionHelper.AttachButtonSpring(CollNav);
         MotionHelper.AttachButtonSpring(ExtNav);
+        foreach (var filter in new[] { FilterAllBtn, FilterResumeBtn, FilterHdBtn, FilterBiliBtn, FilterLocalBtn })
+            MotionHelper.AttachButtonSpring(filter);
+        foreach (var tile in new[] { StatHdTile, StatCollTile, StatDlTile })
+        {
+            tile.PointerEntered += (_, _) => { if (_ambientRunning) MotionHelper.AnimateScale(tile, 1.021f); };
+            tile.PointerExited += (_, _) => MotionHelper.AnimateScale(tile, 1f);
+        }
+        LensHit.PointerEntered += (_, _) => { if (_ambientRunning) MotionHelper.AnimateScale(LensOrnament, 1.055f); };
+        LensHit.PointerExited += (_, _) => MotionHelper.AnimateScale(LensOrnament, 1f);
         _visualMode = Backend.LoadVisualMode();
         try
         {
@@ -172,6 +183,7 @@ public sealed partial class MainWindow : Window
                 if (min == _isMinimized) return;
                 _isMinimized = min;
                 SyncAmbientAnimations();
+                BackgroundVisibilityChanged(min);
             };
         }
         catch { }
@@ -246,6 +258,7 @@ public sealed partial class MainWindow : Window
         _poll.Start();
         Closed += (_, _) =>
         {
+            StopBackground(closing:true);
             try { _poll?.Stop(); } catch { }
             try { _cardOrderTimer?.Stop(); } catch { }
             try { _playlistOrderTimer?.Stop(); } catch { }
@@ -391,6 +404,45 @@ public sealed partial class MainWindow : Window
             }
         }
         catch { }
+    }
+
+    // 按窗口的逻辑宽度收起装饰，窄窗优先保留搜索、播放和全部筛选入口。
+    private void ArrangeLibrary(double width)
+    {
+        bool wrapBar = width < 1040;
+        Grid.SetRow(TopBarActions, wrapBar ? 1 : 0);
+        Grid.SetColumn(TopBarActions, wrapBar ? 0 : 2);
+        Grid.SetColumnSpan(TopBarActions, wrapBar ? 4 : 1);
+        TopBarActions.Margin = wrapBar ? new Thickness(20, 0, 8, 10) : new Thickness(6, 0, 8, 0);
+        TopBarActions.Spacing = width < 650 ? 3 : 9;
+        AppVersionText.Visibility = width < 680 ? Visibility.Collapsed : Visibility.Visible;
+        bool lens = width >= 1170;
+        LensHit.Visibility = lens ? Visibility.Visible : Visibility.Collapsed;
+        LensArt.Visibility = LensShade.Visibility = LensOrnament.Visibility = lens && !_liveBackdrop ? Visibility.Visible : Visibility.Collapsed;
+        SyncOrnaments();
+        LensColumn.Width = new GridLength(lens ? 365 : 0);
+        bool poster = width >= 820 && _featuredVideo?.Cover != null;
+        FeaturedPosterHost.Visibility = poster ? Visibility.Visible : Visibility.Collapsed;
+        FeaturedPosterHost.Width = width >= 1360 ? 328 : 244;
+        FeaturedPosterHost.Height = width >= 1360 ? 186 : 140;
+        HeroBody.ColumnSpacing = width < 820 ? 0 : 22;
+        HeroBody.Padding = new Thickness(width < 900 ? 16 : 32, 12, 32, 12);
+        FeaturedTitleText.FontSize = width >= 1440 ? 28 : 23;
+        bool twoRows = width < 1120;
+        StatsThird.Width = StatsFourth.Width = new GridLength(twoRows ? 0 : 1, GridUnitType.Star);
+        StatsSecondRow.Height = twoRows ? GridLength.Auto : new GridLength(0);
+        StatsDeck.ColumnSpacing = twoRows ? 0 : 12;
+        StatVideosTile.Margin = StatCollTile.Margin = new Thickness(0, 0, twoRows ? 10 : 0, 0);
+        StatsDeck.RowSpacing = twoRows ? 10 : 0;
+        Grid.SetRow(StatCollTile, twoRows ? 1 : 0);
+        Grid.SetRow(StatDlTile, twoRows ? 1 : 0);
+        Grid.SetColumn(StatCollTile, twoRows ? 0 : 2);
+        Grid.SetColumn(StatDlTile, twoRows ? 1 : 3);
+        bool stack = width < 910;
+        Grid.SetColumnSpan(FilterScroll, stack ? 2 : 1);
+        Grid.SetRow(SortGroup, stack ? 1 : 0);
+        Grid.SetColumn(SortGroup, stack ? 0 : 1);
+        FilterDock.RowSpacing = stack ? 8 : 0;
     }
 
     // ★ 无界标题栏：整条顶栏可拖动，但搜索框/右侧操作区必须作为 Passthrough 区域交还给 XAML，
@@ -570,7 +622,7 @@ public sealed partial class MainWindow : Window
                 HomeCountText.Text = $"显示 0 / {_allCards.Count} 部";
                 HomeEmptyState.Visibility = Visibility.Collapsed;
                 HomeNoMatchHint.Text = catFiltered
-                    ? "当前分类下暂无匹配影像，切换「全部影像」即可查看全部馆藏。"
+                    ? "请切换到「全部视频」，或换个关键词。"
                     : $"未找到包含「{_searchQuery}」的视频，请尝试更换关键词。";
                 HomeNoMatchState.Visibility = onHome ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -599,10 +651,10 @@ public sealed partial class MainWindow : Window
             var btns = new[] { FilterAllBtn, FilterResumeBtn, FilterHdBtn, FilterBiliBtn, FilterLocalBtn };
             var activeBg = ((FrameworkElement)Content).Resources["LyraAccentGradient"] as Brush;
             var activeFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x0A, 0x10, 0x26));
-            var idleBg = new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
-            var idleFg = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xD2, 0xE6, 0xFF));
-            var activeBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
-            var idleBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0x38, 0x9C, 0xE8, 0xFF));
+            var idleBg = (Brush)RootShell.Resources["FilterRest"];
+            var idleFg = (Brush)RootShell.Resources["TextSub"];
+            var activeBorder = (Brush)RootShell.Resources["GlassBorderBrush"];
+            var idleBorder = (Brush)RootShell.Resources["RecessedWellBorder"];
             foreach (var b in btns)
             {
                 if (b == null) continue;
@@ -629,18 +681,23 @@ public sealed partial class MainWindow : Window
 
             StatVideosValue.Text = $"{total} 部";
             long totalMin = totalMs / 60000;
-            StatTotalDurSub.Text = totalMin >= 60 ? $"总时长 {totalMin / 60}小时{totalMin % 60}分" : $"总时长 {Math.Max(1, totalMin)} 分钟";
+            StatTotalDurSub.Text = totalMin >= 60 ? $"总时长 {totalMin / 60}小时{totalMin % 60}分" : $"总时长 {(total == 0 ? 0 : Math.Max(1, totalMin))} 分钟";
             StatHdValue.Text = $"{hdCount} 部";
             StatCollValue.Text = $"{_allPlaylists.Count} 个";
-            StatDlValue.Text = runningDl > 0 ? $"{runningDl} 个下载中" : (doneDl > 0 ? $"已采 {doneDl} 项" : "空闲就绪");
+            StatDlValue.Text = runningDl > 0 ? $"{runningDl} 个下载中" : (doneDl > 0 ? $"已完成 {doneDl} 项" : "空闲");
             StatDlSub.Text = runningDl > 0 ? "点击查看实时进度" : "支持 4K / Hi-Res";
-            if (FilterResumeBtn != null) FilterResumeBtn.Content = resumeCount > 0 ? $"⏱ 继续观看 ({resumeCount})" : "⏱ 继续观看";
+            if (FilterResumeBtn != null) FilterResumeBtn.Content = resumeCount > 0 ? $"继续观看 ({resumeCount})" : "继续观看";
 
+            FeaturedSourcePill.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
+            FeaturedShuffleBtn.Visibility = total > 1 ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(LensHit, total == 0 ? "添加视频" : "播放精选视频");
             if (total == 0)
             {
                 _featuredVideo = null;
-                FeaturedTitleText.Text = "璃鸢镜 · 私人超清影院";
-                FeaturedSubText.Text = "拖入本地视频或前往下载中心采集 4K / HDR / Hi-Res 典藏影像";
+                FeaturedEyebrowText.Text = "璃鸢镜";
+                FeaturedTitleText.Text = "从第一部视频开始";
+                ArrangeLibrary(RootShell.ActualWidth);
+                FeaturedSubText.Text = "把视频拖到这里，或从下载中心添加到视频库。";
                 FeaturedPosterImg.Source = null;
                 FeaturedBackdropImg.Source = null;
                 FeaturedPosterBadge.Visibility = Visibility.Collapsed;
@@ -669,13 +726,14 @@ public sealed partial class MainWindow : Window
                     ?? _allCards[0];
             }
             _featuredVideo = pick;
+            ArrangeLibrary(RootShell.ActualWidth);
 
-            FeaturedEyebrowText.Text = pick.HasResume ? "✦ CONTINUE WATCHING · 续播影厅" : "✦ FEATURED CINEMA · 正在映献";
+            FeaturedEyebrowText.Text = pick.HasResume ? "继续观看" : "精选放映";
             FeaturedSourceText.Text = $"{pick.SourceLabel} · {pick.Author}";
             FeaturedTitleText.Text = pick.Title;
             string subLine = !string.IsNullOrWhiteSpace(pick.Desc)
                 ? pick.Desc.Replace("\r", " ").Replace("\n", " ").Trim()
-                : $"UP 主：{pick.Author}  ·  规格：{(string.IsNullOrEmpty(pick.QualityBadge) ? "高清典藏" : pick.QualityBadge)}  ·  点击即刻沉浸放映";
+                : $"UP 主：{pick.Author}  ·  规格：{(string.IsNullOrEmpty(pick.QualityBadge) ? "高清典藏" : pick.QualityBadge)}";
             FeaturedSubText.Text = subLine;
             FeaturedPosterImg.Source = pick.Cover;
             FeaturedBackdropImg.Source = pick.Cover;
@@ -686,7 +744,7 @@ public sealed partial class MainWindow : Window
                 FeaturedPosterBadge.Visibility = Visibility.Visible;
             }
             else FeaturedPosterBadge.Visibility = Visibility.Collapsed;
-            FeaturedPlayBtnText.Text = pick.HasResume ? $"继续观看 {FormatDur((int)pick.ResumePosMs)}" : "立即放映";
+            FeaturedPlayBtnText.Text = pick.HasResume ? $"继续观看 {FormatDur((int)pick.ResumePosMs)}" : "立即播放";
         }
         catch { }
     }
@@ -704,7 +762,12 @@ public sealed partial class MainWindow : Window
         if (_allCards.Count <= 1) { ShowStatus("馆藏影片仅 1 部，导入更多影片即可随机推荐"); return; }
         UpdateHomeTelemetryAndFeatured(forceRandomPick: true);
         MotionHelper.AnimateBannerReveal(FeaturedBackdropImg, 0.22f);
-        MotionHelper.TriggerHoverSheen(HomeHeroSheen);
+        if (_ambientRunning)
+        {
+            MotionHelper.AnimatePageEnter(FeaturedPosterHost);
+            MotionHelper.AnimatePageEnter(FeaturedTitleText);
+            MotionHelper.AnimatePageEnter(FeaturedSubText);
+        }
     }
 
     private void StatHdTile_Tapped(object sender, TappedRoutedEventArgs e)
@@ -768,19 +831,18 @@ public sealed partial class MainWindow : Window
 
     private void TopSearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        TopSearchBar.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x7A, 0xF8, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xCC, 0x1D, 0x35, 0x76));
-        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x9C, 0xE2));
+        var res = ((FrameworkElement)Content).Resources;
+        TopSearchBar.BorderBrush = (Brush)res["LyraAccentGradient"];
+        TopSearchBar.Background = (Brush)res["FocusedWell"];
+        TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x66, 0xCC, 0xFF));
         MotionHelper.AnimateScale(TopSearchBar, 1.022f, 0.68f, 44);
     }
 
     private void TopSearchBox_LostFocus(object sender, RoutedEventArgs e)
     {
         var res = ((FrameworkElement)Content).Resources;
-        TopSearchBar.BorderBrush = res.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br
-            ? br
-            : new SolidColorBrush(Windows.UI.Color.FromArgb(0x88, 0x84, 0xF4, 0xFF));
-        TopSearchBar.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x99, 0x12, 0x24, 0x54));
+        TopSearchBar.BorderBrush = (Brush)res["RecessedWellBorder"];
+        TopSearchBar.Background = (Brush)res["RecessedWellBrush"];
         TopSearchIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8E, 0xEE, 0xFF));
         MotionHelper.AnimateScale(TopSearchBar, 1f, 0.68f, 46);
     }
@@ -898,6 +960,7 @@ public sealed partial class MainWindow : Window
         if (sender is Button b && b.Tag is string tag)
         {
             _activeTab = tag;
+            SyncOrnaments();
             UpdateSearchBarForTab(tag);
             bool isExtensionTab = TryShowExtensionTab(tag);
             CardGrid.Visibility = tag == "home" ? Visibility.Visible : Visibility.Collapsed;
@@ -932,17 +995,15 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 左侧导航高亮：当前 Tab 用粉色（Pink），其它用次要色（TextSub）。
+    /// 左侧导航高亮：当前页使用主题高亮色，其它用次要色（TextSub）。
     /// </summary>
     private void UpdateNavHighlight(string activeTag)
     {
         var res = ((FrameworkElement)Content).Resources;   // 根 Grid 的资源字典
         Brush accent = res.TryGetValue("Pink", out var p) && p is Brush pb ? pb : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x66, 0xCC, 0xFF));
         Brush sub = res.TryGetValue("TextSub", out var s) && s is Brush sb ? sb : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x9B, 0xA0, 0xA5));
-        var activeBg = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
-        activeBg.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0x4E, 0x6C, 0xF8, 0xFF), Offset = 0 });
-        activeBg.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0x46, 0xE6, 0x8A, 0xFF), Offset = 1 });
-        var activeLine = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB8, 0xA8, 0xF8, 0xFF));
+        var activeBg = (Brush)res["NavSelected"];
+        var activeLine = (Brush)res["GlassBorderBrush"];
         var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var fixedNavs = new[] { (HomeNav, "home"), (DlNav, "download"), (CollNav, "collections"), (ExtNav, "extensions") };
         foreach (var (btn, tag) in fixedNavs)
@@ -1258,6 +1319,7 @@ public sealed partial class MainWindow : Window
         FrameworkElement? shadowHost = null;
         FrameworkElement? playBadge = null;
         FrameworkElement? hoverSheen = null;
+        FrameworkElement? lineArt = null;
         FrameworkElement? glare = null;
         foreach (var child in Descendants(item))
         {
@@ -1269,9 +1331,11 @@ public sealed partial class MainWindow : Window
                 else if (shadowHost == null && fe.Name == "CardShadowHost") shadowHost = fe;
                 else if (playBadge == null && fe.Name == "PlayBadge") playBadge = fe;
                 else if (hoverSheen == null && fe.Name == "CardHoverSheen") hoverSheen = fe;
+                else if (fe.Name == "CardLineArt") lineArt = fe;
                 else if (glare == null && fe.Name == "CardGlareLight") glare = fe;
             }
         }
+        if (lineArt != null) MotionHelper.FadeDetail(lineArt, hovered && _ambientRunning ? 0.92f : 0.38f);
         if (!hovered) MotionHelper.ResetCard3DTilt(cardRoot, glare);
         Brush? idleBorder = ((FrameworkElement)Content).Resources.TryGetValue("GlassBorderBrush", out var gb) && gb is Brush br ? br : null;
         MotionHelper.SetCardHoverState(
@@ -1440,6 +1504,8 @@ public sealed partial class MainWindow : Window
         MotionHelper.StartBackdropBreathing(StudioBackdropImg);
         MotionHelper.StartGlowPulse(LogoHalo, 0.55f, 1.0f, 3);
         MotionHelper.StartSlowSpin(LogoSpinHalo, 24, reverse: false);
+        MotionHelper.StartGlowPulse(TopPrecisionMarks, 0.35f, 0.98f, 6);
+        SyncOrnaments();
         MotionHelper.StartShimmerSweep(HomeHeroBorder, HomeHeroSheen, -360f, 1950f, 8, 26f);
         MotionHelper.StartShimmerSweep(DlHeroBorder, DlHeroSheen, -360f, 1950f, 9, 24f);
         MotionHelper.StartShimmerSweep(CollHeroBorder, CollHeroSheen, -360f, 1950f, 9, 24f);
@@ -1452,13 +1518,50 @@ public sealed partial class MainWindow : Window
         _ambientRunning = false;
         MotionHelper.StopAmbientAnimations(
             StudioBackdropImg, LogoHalo, LogoSpinHalo,
-            HomeHeroSheen, DlHeroSheen, CollHeroSheen, ExtHeroSheen);
+            HomeHeroSheen, DlHeroSheen, CollHeroSheen, ExtHeroSheen, TopPrecisionMarks);
+        SyncOrnaments();
         try { HomeHeroSheen.Opacity = 0; DlHeroSheen.Opacity = 0; CollHeroSheen.Opacity = 0; ExtHeroSheen.Opacity = 0; } catch { }
+    }
+
+    // 区分首页与宽屏镜盘：切走、缩小或节能时不让隐藏的装饰继续自转。
+    private bool _deckMoving, _dialMoving;
+    private void SyncOrnaments()
+    {
+        bool deck = _ambientRunning && _activeTab == "home";
+        bool dial = deck && LensOrnament.Visibility == Visibility.Visible;
+        if (deck != _deckMoving)
+        {
+            _deckMoving = deck;
+            if (deck)
+            {
+                MotionHelper.StartGlowPulse(HeroSilk, 0.12f, 0.55f, 7);
+                MotionHelper.StartGlowPulse(HeroPlume, 0.45f, 0.96f, 5);
+                MotionHelper.StartGlowPulse(VideosGlint, 0.20f, 0.95f, 4);
+                MotionHelper.StartGlowPulse(HdGlint, 0.24f, 0.96f, 5);
+                MotionHelper.StartGlowPulse(CollGlint, 0.18f, 0.90f, 6);
+                MotionHelper.StartGlowPulse(DlGlint, 0.22f, 0.95f, 7);
+            }
+            else MotionHelper.StopAmbientAnimations(HeroSilk, HeroPlume, VideosGlint, HdGlint, CollGlint, DlGlint);
+        }
+        if (dial == _dialMoving) return;
+        _dialMoving = dial;
+        if (!dial)
+        {
+            MotionHelper.StopAmbientAnimations(LensAstrolabe, LensOrbitOuter, LensOrbitInner, LensOrbitPulse, LensStarA, LensStarB, LensStarC);
+            return;
+        }
+        MotionHelper.StartSlowSpin(LensAstrolabe, 56);
+        MotionHelper.StartSlowSpin(LensOrbitOuter, 27, reverse: true);
+        MotionHelper.StartSlowSpin(LensOrbitInner, 19);
+        MotionHelper.StartSlowSpin(LensOrbitPulse, 42, reverse: true);
+        MotionHelper.StartStarTwinkle(LensStarA, -5f, 4);
+        MotionHelper.StartStarTwinkle(LensStarB, -7f, 5, 800);
+        MotionHelper.StartStarTwinkle(LensStarC, -4f, 6, 1600);
     }
 
     private void SyncAmbientAnimations()
     {
-        bool shouldRun = !_isMinimized && _visualMode == "celestial";
+        bool shouldRun = !_isMinimized && _visualMode == "celestial" && MotionHelper.AnimationsEnabled;
         if (shouldRun) StartAllAmbientAnimations();
         else StopAllAmbientAnimations();
     }
@@ -1501,15 +1604,17 @@ public sealed partial class MainWindow : Window
                 AmbientCanvas.Opacity = 1.0;
                 BackdropVeil.Opacity = 0.58;
             }
+            LensArt.Opacity = _visualMode == "obsidian" ? 0.42 : 1.0;
+            LensOrnament.Opacity = _visualMode == "obsidian" ? 0.17 : 0.86;
             SyncAmbientAnimations();
             DispatcherQueue.TryEnqueue(UpdateTitleBarDragRegion);
             if (showToast)
             {
                 string desc = _visualMode switch
                 {
-                    "eco" => "已切换「静谧节能」：保留 3D 水晶光影，暂停全部循环动画零 GPU 占用",
-                    "obsidian" => "已切换「曜石影院」：暗曜石与烟熏水晶沉浸影院画布",
-                    _ => "已切换「星璃穹境」：光追 3D 水晶折射与流畅立体动效",
+                    "eco" => "已切换「静谧节能」：暂停背景循环动效",
+                    "obsidian" => "已切换「曜石影院」：降低背景和镜头亮度",
+                    _ => "已切换「星璃穹境」：开启星盘旋转、羽纹流光与星芒",
                 };
                 ShowStatus(desc);
             }
@@ -2174,19 +2279,12 @@ public sealed partial class MainWindow : Window
     private Button MakeExtButton(string text, bool primary = false)
     {
         bool danger = text == "删除";
-        var brush = new Microsoft.UI.Xaml.Media.LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(1, 1),
-        };
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 122, 248, 255), Offset = 0 });
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 122, 184, 255), Offset = 0.40 });
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 210, 146, 255), Offset = 0.76 });
-        brush.GradientStops.Add(new Microsoft.UI.Xaml.Media.GradientStop { Color = Windows.UI.Color.FromArgb(255, 255, 154, 214), Offset = 1 });
+        var res = RootShell.Resources;
         var button = new Button
         {
             Content = text,
-            Background = primary ? brush : new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(72, 255, 92, 148) : Windows.UI.Color.FromArgb(40, 255, 255, 255)),
+            Background = danger && !primary ? new SolidColorBrush(Windows.UI.Color.FromArgb(72, 255, 92, 148))
+                : (Brush)res[primary ? "LyraAccentGradient" : "MetalKey"],
             Foreground = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(255, 10, 16, 38) : (danger ? Windows.UI.Color.FromArgb(255, 255, 224, 236) : Windows.UI.Color.FromArgb(255, 255, 255, 255))),
             BorderBrush = new SolidColorBrush(danger ? Windows.UI.Color.FromArgb(148, 255, 136, 180) : Windows.UI.Color.FromArgb(104, 164, 242, 255)),
             BorderThickness = new Thickness(1),
@@ -2197,8 +2295,8 @@ public sealed partial class MainWindow : Window
         };
         if (primary)
         {
-            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 182, 252, 255));
-            button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 210, 146, 255));
+            button.Resources["ButtonBackgroundPointerOver"] = res["AccentButtonBackgroundPointerOver"];
+            button.Resources["ButtonBackgroundPressed"] = res["AccentButtonBackgroundPressed"];
             button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 10, 16, 38));
             button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 10, 16, 38));
         }
@@ -3317,5 +3415,3 @@ public class DownloadTaskVm : System.ComponentModel.INotifyPropertyChanged
 
 public class FmtItem { public string Label { get; set; } = ""; public int Qn { get; set; } public string FormatSel { get; set; } = ""; }
 public class PageItem { public string Label { get; set; } = ""; public int Page { get; set; } }
-
-

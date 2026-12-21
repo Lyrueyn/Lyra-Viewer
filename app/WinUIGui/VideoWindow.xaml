@@ -12,66 +12,70 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <!-- 璃鸢镜 v3.5 · 「天穹虹璃」沉浸式液态琉璃影院窗 -->
+    <!-- 星轨镜 · 不改变播放画面和弹幕的合成顺序 -->
     <Grid x:Name="RootGrid" RequestedTheme="Dark" IsTabStop="True" KeyDown="Video_KeyDown"
           AllowDrop="True" DragOver="Video_DragOver" DragLeave="Video_DragLeave" Drop="Video_Drop">
         <Grid.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#0D193D" Offset="0"/>
-                <GradientStop Color="#162152" Offset="0.52"/>
-                <GradientStop Color="#24154A" Offset="1"/>
+                <GradientStop Color="#070D16" Offset="0"/>
+                <GradientStop Color="#0C1829" Offset="0.52"/>
+                <GradientStop Color="#0B1320" Offset="1"/>
             </LinearGradientBrush>
         </Grid.Background>
         <Grid.Resources>
-            <SolidColorBrush x:Key="BiliBg" Color="#0D193D"/>
-            <SolidColorBrush x:Key="BiliBar" Color="#D4162658"/>
-            <SolidColorBrush x:Key="BiliCard" Color="#DC1F3470"/>
+            <SolidColorBrush x:Key="BiliBg" Color="#070D16"/>
+            <SolidColorBrush x:Key="BiliBar" Color="#F1101D2F"/>
+            <SolidColorBrush x:Key="BiliCard" Color="#E71B2D43"/>
             <SolidColorBrush x:Key="BiliPink" Color="#FF8AD6"/>
-            <SolidColorBrush x:Key="BiliBlue" Color="#6EF8FF"/>
+            <SolidColorBrush x:Key="BiliBlue" Color="#78D9FF"/>
             <SolidColorBrush x:Key="BiliBtnOff" Color="#2CFFFFFF"/>
             <SolidColorBrush x:Key="BiliText" Color="#FFFFFF"/>
-            <SolidColorBrush x:Key="BiliSub" Color="#BBD6FA"/>
+            <SolidColorBrush x:Key="BiliSub" Color="#B4C9E0"/>
             <SolidColorBrush x:Key="BiliHover" Color="#34FFFFFF"/>
             <LinearGradientBrush x:Key="VideoPrismLine" StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Color="#0066F8FF" Offset="0"/>
-                <GradientStop Color="#C466F8FF" Offset="0.22"/>
-                <GradientStop Color="#C8C49AFF" Offset="0.50"/>
-                <GradientStop Color="#C4FF8ED8" Offset="0.78"/>
-                <GradientStop Color="#B8FFE49A" Offset="0.92"/>
-                <GradientStop Color="#00FFE49A" Offset="1"/>
+                <GradientStop Color="#0053CAFF" Offset="0"/>
+                <GradientStop Color="#AE5ACAFF" Offset="0.22"/>
+                <GradientStop Color="#D6D6F8FF" Offset="0.4"/>
+                <GradientStop Color="#607C96FF" Offset="0.8"/>
+                <GradientStop Color="#007C96FF" Offset="1"/>
             </LinearGradientBrush>
-            <!-- 物理定向柔光玻璃棱边（与主窗 v4.0 Lumina 3D Atelier 统一） -->
-            <LinearGradientBrush x:Key="VideoGlassBorder" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#84DCF6FF" Offset="0"/>
-                <GradientStop Color="#2C94C8FF" Offset="0.34"/>
-                <GradientStop Color="#168678CC" Offset="0.68"/>
-                <GradientStop Color="#4CF49EDE" Offset="1"/>
+            <LinearGradientBrush x:Key="VideoGlassBorder" StartPoint="0,0" EndPoint="0.25,1">
+                <GradientStop Color="#A8D2F6FF" Offset="0"/>
+                <GradientStop Color="#426FAFDD" Offset="0.28"/>
+                <GradientStop Color="#1C7890BD" Offset="0.72"/>
+                <GradientStop Color="#665995C6" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VideoInnerBevel" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#2CFFFFFF" Offset="0"/>
-                <GradientStop Color="#08FFFFFF" Offset="0.28"/>
-                <GradientStop Color="#00000000" Offset="0.72"/>
-                <GradientStop Color="#18C6A2FF" Offset="1"/>
+                <GradientStop Color="#25FFFFFF" Offset="0"/>
+                <GradientStop Color="#03FFFFFF" Offset="0.2"/>
+                <GradientStop Color="#19000000" Offset="1"/>
             </LinearGradientBrush>
-            <LinearGradientBrush x:Key="VideoAccentGrad" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#7AF8FF" Offset="0"/>
-                <GradientStop Color="#7AB8FF" Offset="0.42"/>
-                <GradientStop Color="#D292FF" Offset="0.76"/>
-                <GradientStop Color="#FF9AD6" Offset="1"/>
+            <LinearGradientBrush x:Key="VideoAccentGrad" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#DCF9FF" Offset="0"/>
+                <GradientStop Color="#9CEAFF" Offset="0.09"/>
+                <GradientStop Color="#66CCFF" Offset="0.48"/>
+                <GradientStop Color="#50ACF6" Offset="0.94"/>
+                <GradientStop Color="#3182C8" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VideoKey" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#FA304459" Offset="0"/>
+                <GradientStop Color="#F523364C" Offset="0.05"/>
+                <GradientStop Color="#F217283C" Offset="0.56"/>
+                <GradientStop Color="#F00D1929" Offset="1"/>
             </LinearGradientBrush>
             <Style x:Key="CtrlPillBtn" TargetType="Button">
-                <Setter Property="Background" Value="#2CFFFFFF"/>
-                <Setter Property="BorderBrush" Value="#64A0EEFF"/>
+                <Setter Property="Background" Value="{StaticResource VideoKey}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource VideoGlassBorder}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Foreground" Value="#FFFFFF"/>
                 <Setter Property="CornerRadius" Value="12"/>
                 <Setter Property="Height" Value="31"/>
                 <Setter Property="FontSize" Value="11.5"/>
-                <Setter Property="Padding" Value="11,0"/>
+                <Setter Property="Padding" Value="9,0"/>
             </Style>
             <Style x:Key="SideSoftBtn" TargetType="Button">
-                <Setter Property="Background" Value="#26FFFFFF"/>
-                <Setter Property="BorderBrush" Value="#64A4F2FF"/>
+                <Setter Property="Background" Value="{StaticResource VideoKey}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource VideoGlassBorder}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Foreground" Value="#FFFFFF"/>
                 <Setter Property="CornerRadius" Value="13"/>
@@ -88,11 +92,12 @@
         <Grid x:Name="VideoTopBar" Grid.Row="0">
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#D016275B" Offset="0"/>
-                    <GradientStop Color="#C41F2864" Offset="0.52"/>
-                    <GradientStop Color="#D0311C60" Offset="1"/>
+                    <GradientStop Color="#F3182B40" Offset="0"/>
+                    <GradientStop Color="#EF0F1D30" Offset="0.52"/>
+                    <GradientStop Color="#F2111D2C" Offset="1"/>
                 </LinearGradientBrush>
             </Grid.Background>
+            <Image Source="ms-appx:///Assets/LyraClasp.png" Width="400" Height="30" Margin="230,0,230,0" Stretch="Uniform" Opacity="0.76" IsHitTestVisible="False"/>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0" Spacing="10">
                 <Button x:Name="BackToMainBtn" Click="BackToMain_Click" Style="{StaticResource SideSoftBtn}" CornerRadius="16" Padding="15,5"
                         ToolTipService.ToolTip="把主界面窗口切到前台（视频窗保持打开）">
@@ -102,7 +107,7 @@
                     </StackPanel>
                 </Button>
                 <Border CornerRadius="10" Padding="9,2.5" Background="#2C7AF8FF" BorderBrush="#668CF8FF" BorderThickness="1" VerticalAlignment="Center">
-                    <TextBlock Text="✦ LYRA · CELESTIAL CINEMA" Foreground="#D4FCFF" FontSize="9" FontWeight="Bold" CharacterSpacing="160"/>
+                    <TextBlock Text="LYRA VIEWER" Foreground="#D4FCFF" FontSize="9" FontWeight="Bold" CharacterSpacing="160"/>
                 </Border>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Spacing="8">
@@ -142,9 +147,9 @@
                         CornerRadius="20" Padding="20,11" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#E214265A" Offset="0"/>
-                            <GradientStop Color="#DC242362" Offset="0.55"/>
-                            <GradientStop Color="#E23A1C66" Offset="1"/>
+                            <GradientStop Color="#EA152B44" Offset="0"/>
+                            <GradientStop Color="#E918324C" Offset="0.55"/>
+                            <GradientStop Color="#F0111C31" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -191,16 +196,17 @@
                       PointerEntered="Bar_PointerEntered" PointerExited="Bar_PointerExited">
                     <Border CornerRadius="20" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
                         <Border.Background>
-                            <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
-                                <GradientStop Color="#EA122252" Offset="0"/>
-                                <GradientStop Color="#E6192258" Offset="0.52"/>
-                                <GradientStop Color="#EA2B1752" Offset="1"/>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#F3364A60" Offset="0"/>
+                                <GradientStop Color="#EF192A40" Offset="0.09"/>
+                                <GradientStop Color="#F4111E31" Offset="0.68"/>
+                                <GradientStop Color="#FA07101F" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
                         <Grid>
                             <Border Margin="1" CornerRadius="19" BorderBrush="{StaticResource VideoInnerBevel}" BorderThickness="1" IsHitTestVisible="False"/>
                             <Rectangle Height="1.6" VerticalAlignment="Top" Margin="20,0" Fill="{StaticResource VideoPrismLine}" IsHitTestVisible="False"/>
-                            <Grid VerticalAlignment="Center" Margin="12,0" ColumnSpacing="10">
+                            <Grid VerticalAlignment="Center" Margin="12,0" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>   <!-- 进度条拉伸填充 -->
@@ -212,9 +218,16 @@
                                     <ColumnDefinition Width="Auto"/>  <!-- ★ 字幕开关 -->
                                     <ColumnDefinition Width="Auto"/>  <!-- ★ A-B循环 / 影院 / 画中画 / 全屏 -->
                                 </Grid.ColumnDefinitions>
-                                <Button x:Name="PlayBtn" Grid.Column="0" Content="⏸" Click="PlayBtn_Click" Width="38" Height="34" CornerRadius="17"
-                                        Background="#1CFFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" Foreground="#FFFFFF" FontSize="15"/>
-                                <Slider x:Name="SeekSlider" Grid.Column="1" HorizontalAlignment="Stretch" Minimum="0" Maximum="1" Value="0"
+                                <Button x:Name="PlayBtn" Grid.Column="0" Content="⏸" Click="PlayBtn_Click" Width="38" Height="38" CornerRadius="19"
+                                        Background="{StaticResource VideoAccentGrad}" BorderBrush="#BAA9EEFF" BorderThickness="1" Foreground="#071B30" FontSize="15" Padding="0">
+                                            <Button.Resources>
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A7EEFF"/>
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#49A6EB"/>
+                                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#071B30"/>
+                                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#071B30"/>
+                                            </Button.Resources>
+                                        </Button>
+                                <Slider x:Name="SeekSlider" Foreground="#66CCFF" Grid.Column="1" HorizontalAlignment="Stretch" Minimum="0" Maximum="1" Value="0"
                                         StepFrequency="0.001" SmallChange="0.01" IsThumbToolTipEnabled="False"
                                         VerticalAlignment="Center" ValueChanged="SeekSlider_ValueChanged"
                                         PointerPressed="Seek_PointerPressed" PointerReleased="Seek_PointerReleased"/>
@@ -242,7 +255,7 @@
                                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <Button x:Name="MuteBtn" Content="静音" Click="MuteBtn_Click" MinWidth="48" Style="{StaticResource CtrlPillBtn}"
                                             ToolTipService.ToolTip="静音开关（开着时按钮变亮）"/>
-                                    <Slider x:Name="VolumeSlider" Width="92" Minimum="0" Maximum="100" Value="100"
+                                    <Slider x:Name="VolumeSlider" Foreground="#66CCFF" Width="92" Minimum="0" Maximum="100" Value="100"
                                             StepFrequency="1" SmallChange="1" IsThumbToolTipEnabled="True"
                                             VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged"
                                             ToolTipService.ToolTip="音量"/>
@@ -252,7 +265,7 @@
                                     <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                                                 ToolTipService.ToolTip="播放倍速（保持音高）：拖滑条连续调，0.5× ~ 4.0×；点数值可回到 1.0×">
                                         <TextBlock Text="倍速" Foreground="#BFD0E6" FontSize="11.5" VerticalAlignment="Center"/>
-                                        <Slider x:Name="SpeedSlider" Width="104" Minimum="0.5" Maximum="4.0" Value="1.0"
+                                        <Slider x:Name="SpeedSlider" Foreground="#66CCFF" Width="104" Minimum="0.5" Maximum="4.0" Value="1.0"
                                                 StepFrequency="0.05" SmallChange="0.05" LargeChange="0.25"
                                                 IsThumbToolTipEnabled="True" VerticalAlignment="Center"
                                                 ValueChanged="SpeedSlider_ValueChanged"
@@ -383,9 +396,9 @@
                             <Border.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                                     <GradientStop Color="#66F8FF" Offset="0"/>
-                                    <GradientStop Color="#C494FF" Offset="0.50"/>
-                                    <GradientStop Color="#FF88DC" Offset="0.82"/>
-                                    <GradientStop Color="#FFE292" Offset="1"/>
+                                    <GradientStop Color="#79D6FF" Offset="0.50"/>
+                                    <GradientStop Color="#74B4FF" Offset="0.82"/>
+                                    <GradientStop Color="#878FFF" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
@@ -426,7 +439,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center" Spacing="1">
                                 <TextBlock x:Name="UpNameText" Text="本地视频" Foreground="#FFFFFF" FontSize="14.5" FontWeight="Bold"/>
-                                <TextBlock x:Name="UpSubText" Text="—" Foreground="#BBD6FA" FontSize="11.5"/>
+                                <TextBlock x:Name="UpSubText" Text="—" Foreground="#B4C9E0" FontSize="11.5"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

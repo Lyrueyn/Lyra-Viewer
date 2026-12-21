@@ -54,8 +54,23 @@ public partial class App : Application
 
     private static Mutex? _singleInstanceMutex;
 
+    // 不同目录下的正式版与影院版共存；同一目录仍只允许一个主窗口。
+    private static readonly string InstanceKey = "LyraViewer." + Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppContext.BaseDirectory.ToUpperInvariant())));
+    private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+    private static extern bool SetProp(IntPtr window, string name, IntPtr value);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetProp(IntPtr window, string name);
+    private static IntPtr _existingMainWindow;
+    private static bool FindExistingMainWindow(IntPtr hwnd, IntPtr _)
+    {
+        if (GetProp(hwnd, InstanceKey) == IntPtr.Zero) return true;
+        _existingMainWindow = hwnd;
+        return false;
+    }
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -64,13 +79,15 @@ public partial class App : Application
     private static bool TryAcquireSingleInstance()
     {
         bool created;
-        _singleInstanceMutex = new Mutex(true, @"Local\LyraViewer.SingleInstance", out created);
+        _singleInstanceMutex = new Mutex(true, @"Local\" + InstanceKey, out created);
         if (created) return true;
         try { _singleInstanceMutex.Dispose(); } catch { }
         _singleInstanceMutex = null;
         for (int i = 0; i < 50; i++)
         {
-            IntPtr hwnd = FindWindow(null, "璃鸢镜");
+            _existingMainWindow = IntPtr.Zero;
+            EnumWindows(FindExistingMainWindow, IntPtr.Zero);
+            IntPtr hwnd = _existingMainWindow;
             if (hwnd != IntPtr.Zero)
             {
                 try
@@ -125,6 +142,8 @@ public partial class App : Application
         var mw = new MainWindow();
         _window = mw;
         Main = mw;
+        if (!SetProp(WinRT.Interop.WindowNative.GetWindowHandle(mw), InstanceKey, (IntPtr)1))
+            DshLog($"[Instance] 无法标记主窗口：{Marshal.GetLastWin32Error()}");
         _window.Activate();
         // 视频窗改为按需创建（MainWindow 点视频时才建），启动时不弹视频窗。
     }
