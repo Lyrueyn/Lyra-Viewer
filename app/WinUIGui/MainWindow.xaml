@@ -287,6 +287,55 @@
                 <Setter Property="FontWeight" Value="Bold"/>
                 <Setter Property="Padding" Value="18,7"/>
             </Style>
+            <!-- 不使用默认按钮的纯色悬停背景，保留每张卡片自身的渐变。 -->
+            <Style x:Key="StatTileStyle" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="VerticalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Padding" Value="16,10"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="BorderBrush" Value="{StaticResource GlassBorderBrush}"/>
+                <Setter Property="CornerRadius" Value="14"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Highlight.Opacity" Value="1"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Highlight.Opacity" Value="0.6"/>
+                                                <Setter Target="TileContent.Opacity" Value="0.82"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="TileContent.Opacity" Value="0.5"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="TileContent" Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <Border x:Name="Highlight" IsHitTestVisible="False" Opacity="0" Background="#10FFFFFF"
+                                    BorderBrush="{StaticResource LyraAccentGradient}" BorderThickness="1.3" CornerRadius="{TemplateBinding CornerRadius}"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="NavItem" TargetType="Button">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="1"/>
@@ -750,8 +799,9 @@
                                     <ColumnDefinition x:Name="StatsThird" Width="*"/><ColumnDefinition x:Name="StatsFourth" Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="StatsSecondRow" Height="0"/></Grid.RowDefinitions>
-                                  <Border x:Name="StatVideosTile" Grid.Column="0" CornerRadius="14" Padding="16,10"
-                                          Background="{StaticResource VideoTileGlass}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1">
+                                <Button x:Name="StatVideosTile" Grid.Column="0" Style="{StaticResource StatTileStyle}"
+                                        AutomationProperties.Name="视频库" AutomationProperties.AutomationId="StatVideosTile"
+                                        Background="{StaticResource VideoTileGlass}" Click="StatVideosTile_Click" ToolTipService.ToolTip="清除搜索和筛选，查看全部视频">
                                       <Grid ColumnSpacing="12">
                                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Image Grid.ColumnSpan="3" Source="ms-appx:///Assets/LyraSilk.png" Margin="0,-8,-12,-8" HorizontalAlignment="Right"
@@ -771,9 +821,10 @@
                                         </StackPanel>
                                         <TextBlock x:Name="StatVideosValue" Grid.Column="2" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="#66CCFF"/>
                                     </Grid>
-                                </Border>
-                                  <Border x:Name="StatHdTile" Grid.Column="1" CornerRadius="14" Padding="16,10" Tapped="StatHdTile_Tapped" ToolTipService.ToolTip="筛选超清或无损视频"
-                                          Background="{StaticResource QualityTileGlass}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1">
+                                </Button>
+                                <Button x:Name="StatHdTile" Grid.Column="1" Style="{StaticResource StatTileStyle}"
+                                        AutomationProperties.Name="超清 · 无损" AutomationProperties.AutomationId="StatHdTile"
+                                        Background="{StaticResource QualityTileGlass}" Click="StatHdTile_Click" ToolTipService.ToolTip="筛选超清或无损视频">
                                       <Grid ColumnSpacing="12">
                                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Image Grid.ColumnSpan="3" Source="ms-appx:///Assets/LyraSilk.png" Margin="0,-8,-12,-8" HorizontalAlignment="Right"
@@ -793,9 +844,10 @@
                                         </StackPanel>
                                         <TextBlock x:Name="StatHdValue" Grid.Column="2" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="#FFCB79"/>
                                     </Grid>
-                                </Border>
-                                  <Border x:Name="StatCollTile" Grid.Column="2" CornerRadius="14" Padding="16,10" Tapped="StatCollTile_Tapped" ToolTipService.ToolTip="进入合集"
-                                          Background="{StaticResource CollectionTileGlass}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1">
+                                </Button>
+                                <Button x:Name="StatCollTile" Grid.Column="2" Style="{StaticResource StatTileStyle}"
+                                        AutomationProperties.Name="合集" AutomationProperties.AutomationId="StatCollTile"
+                                        Background="{StaticResource CollectionTileGlass}" Click="StatCollTile_Click" ToolTipService.ToolTip="进入合集">
                                       <Grid ColumnSpacing="12">
                                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Image Grid.ColumnSpan="3" Source="ms-appx:///Assets/LyraSilk.png" Margin="0,-8,-12,-8" HorizontalAlignment="Right"
@@ -815,9 +867,10 @@
                                         </StackPanel>
                                         <TextBlock x:Name="StatCollValue" Grid.Column="2" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="#B9AEFF"/>
                                     </Grid>
-                                </Border>
-                                  <Border x:Name="StatDlTile" Grid.Column="3" CornerRadius="14" Padding="16,10" Tapped="StatDlTile_Tapped" ToolTipService.ToolTip="进入下载中心"
-                                          Background="{StaticResource DownloadTileGlass}" BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1">
+                                </Button>
+                                <Button x:Name="StatDlTile" Grid.Column="3" Style="{StaticResource StatTileStyle}"
+                                        AutomationProperties.Name="下载" AutomationProperties.AutomationId="StatDlTile"
+                                        Background="{StaticResource DownloadTileGlass}" Click="StatDlTile_Click" ToolTipService.ToolTip="进入下载中心">
                                       <Grid ColumnSpacing="12">
                                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Image Grid.ColumnSpan="3" Source="ms-appx:///Assets/LyraSilk.png" Margin="0,-8,-12,-8" HorizontalAlignment="Right"
@@ -837,7 +890,7 @@
                                         </StackPanel>
                                         <TextBlock x:Name="StatDlValue" Grid.Column="2" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="#70E4C8"/>
                                     </Grid>
-                                </Border>
+                                </Button>
                             </Grid>
                             <Grid x:Name="FilterDock" Margin="2,2,2,0" ColumnSpacing="10" RowSpacing="6">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

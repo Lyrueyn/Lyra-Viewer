@@ -165,10 +165,13 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonSpring(ExtNav);
         foreach (var filter in new[] { FilterAllBtn, FilterResumeBtn, FilterHdBtn, FilterBiliBtn, FilterLocalBtn })
             MotionHelper.AttachButtonSpring(filter);
-        foreach (var tile in new[] { StatHdTile, StatCollTile, StatDlTile })
+        // 用户触发的反馈不依赖主题的背景循环开关；AnimateScale 尊重系统动画设置。
+        foreach (var tile in new[] { StatVideosTile, StatHdTile, StatCollTile, StatDlTile })
         {
-            tile.PointerEntered += (_, _) => { if (_ambientRunning) MotionHelper.AnimateScale(tile, 1.021f); };
+            tile.PointerEntered += (_, _) => MotionHelper.AnimateScale(tile, 1.021f);
             tile.PointerExited += (_, _) => MotionHelper.AnimateScale(tile, 1f);
+            tile.PointerCanceled += (_, _) => MotionHelper.AnimateScale(tile, 1f);
+            tile.Unloaded += (_, _) => MotionHelper.AnimateScale(tile, 1f);
         }
         LensHit.PointerEntered += (_, _) => { if (_ambientRunning) MotionHelper.AnimateScale(LensOrnament, 1.055f); };
         LensHit.PointerExited += (_, _) => MotionHelper.AnimateScale(LensOrnament, 1f);
@@ -770,15 +773,31 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void StatHdTile_Tapped(object sender, TappedRoutedEventArgs e)
+    private void StatVideosTile_Click(object sender, RoutedEventArgs e)
+    {
+        // 总数对应全部视频，不改变排序，也不重载片库或启动播放。
+        bool filtered = _homeFilterMode != "all" || TopSearchBox.Text.Length != 0;
+        if (filtered)
+        {
+            _homeFilterMode = "all";
+            UpdateHomeFilterButtons();
+            ClearSearch();
+        }
+        if (_cards.Count > 0)
+            CardGrid.ScrollIntoView(_cards[0], ScrollIntoViewAlignment.Leading);
+        else
+            ShowStatus("视频库还是空的，可以先添加视频");
+    }
+
+    private void StatHdTile_Click(object sender, RoutedEventArgs e)
     {
         _homeFilterMode = _homeFilterMode == "hd" ? "all" : "hd";
         UpdateHomeFilterButtons();
         ApplyHomeFilterAndSort();
     }
 
-    private void StatCollTile_Tapped(object sender, TappedRoutedEventArgs e) => Nav_Click(CollNav, new RoutedEventArgs());
-    private void StatDlTile_Tapped(object sender, TappedRoutedEventArgs e) => Nav_Click(DlNav, new RoutedEventArgs());
+    private void StatCollTile_Click(object sender, RoutedEventArgs e) => Nav_Click(CollNav, e);
+    private void StatDlTile_Click(object sender, RoutedEventArgs e) => Nav_Click(DlNav, e);
 
     private void HomeSortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -797,9 +816,13 @@ public sealed partial class MainWindow : Window
         DispatchSearchToActiveTab();
     }
 
-    private void TopSearchClearBtn_Click(object sender, RoutedEventArgs e)
+    private void TopSearchClearBtn_Click(object sender, RoutedEventArgs e) => ClearSearch();
+
+    private void ClearSearch()
     {
-        TopSearchBox.Text = "";
+        _suppressSearchEvent = true;
+        try { TopSearchBox.Text = ""; }
+        finally { _suppressSearchEvent = false; }
         _searchQuery = "";
         TopSearchClearBtn.Visibility = Visibility.Collapsed;
         DispatchSearchToActiveTab();
