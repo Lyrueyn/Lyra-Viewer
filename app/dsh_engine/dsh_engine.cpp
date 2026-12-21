@@ -100,6 +100,9 @@ struct DshEngine {
     int dmW=0,dmH=0;                               // 弹幕层尺寸（=窗口逻辑尺寸）
     float uiScale=1.0f;                            // 显示器缩放（物理px ÷ DIP，如 1.4）：字号/行高按它放大到物理像素
     float dmFontPct=1.0f;                          // ★ 弹幕字号倍率（设置 tab："弹幕字号"50%~200%）
+    // 画中画：使用物理像素的独立弹幕视口，字号倍率不写回用户设置。
+    int pipX=0,pipY=0,pipW=0,pipH=0;
+    float pipScale=1.f;
     DmGpu dmGpu;                                   // ★ GPU 弹幕渲染器（字形图集 + 四边形）
     VulkanVideo vk;                                // ★ Vulkan 视频渲染器（导入 D3D11 共享纹理后渲染进去）
     bool vkOn=false;                               // ★ 是否走 Vulkan 视频路径
@@ -749,6 +752,10 @@ static void draw_frame(DshEngine& e,int vw,int vh){
     }
     }
     // 第二遍：弹幕
+    if(e.pipW>0 && e.pipH>0){
+        D3D11_VIEWPORT area{(float)e.pipX,(float)e.pipY,(float)e.pipW,(float)e.pipH,0,1};
+        e.ctx->RSSetViewports(1,&area);
+    }
     // ★ GPU 路径：直接画字形四边形（图集采样），不再有"整层 CPU 绘制 + 21MB 上传"
     if(!g_noDm && e.dmGpuOn && e.dmGpu.quadCount() > 0){
         e.ctx->OMSetBlendState(e.bsAlpha,0,0xFFFFFFFF);
@@ -776,6 +783,7 @@ static void draw_frame(DshEngine& e,int vw,int vh){
         e.ctx->OMSetBlendState(nullptr,0,0xFFFFFFFF);      // 恢复默认不混合
         e.ctx->IASetVertexBuffers(0,1,&e.vb,&stride,&off);   // 恢复视频顶点缓冲
     }
+    if(e.pipW>0) e.ctx->RSSetViewports(1,&vp);
     e.ctx->OMSetRenderTargets(0,nullptr,nullptr);
     rtv->Release(); bb->Release();
 }
@@ -797,7 +805,12 @@ static bool create_danmaku_layer(DshEngine& e,int w,int h){
     // 「层已就绪」判定：GPU 模式看 FreeType 面在不在；CPU 模式看纹理在不在
     bool layerOk = e.dmGpuOn ? (e.ftFace!=nullptr) : (e.dmTex!=nullptr);
     // 尺寸或 UI 缩放变了都要重建（缩放变了字号也变，字形缓存必须重建）
-    if(layerOk && e.dmW==w && e.dmH==h && fabsf(e.dmUIScale-e.uiScale)<0.01f && fabsf(e.dmFontPctUsed-e.dmFontPct)<0.001f) return true;   // ★ 字号倍率变了也要重建字形缓存
+    const float effective=e.dmFontPct*e.pipScale;
+    if(layerOk && fabsf(e.dmUIScale-e.uiScale)<0.01f && fabsf(e.dmFontPctUsed-effective)<0.001f){
+        // GPU 图集与窗口尺寸无关，字幕换行和控制条显隐时只更新投影尺寸。
+        if(e.dmGpuOn){ e.dmW=w; e.dmH=h; return true; }
+        if(e.dmW==w && e.dmH==h) return true;
+    }
     if(e.dmGpuOn){ e.dmGpu.shutdown(); e.dmGpu.init(e.dev, 4096); }   // 缩放/尺寸变了 → 图集里的字形作废，重建
     // 释放旧的
     if(e.dmSrv){ e.dmSrv->Release(); e.dmSrv=nullptr; }
@@ -812,13 +825,15 @@ static bool create_danmaku_layer(DshEngine& e,int w,int h){
     if(FT_New_Face(e.ft,"C:\\Windows\\Fonts\\simhei.ttf",0,&e.ftFace)){ dsh_log("FT: face FAIL"); return false; }
     // ★ 按显示器缩放光栅化到**物理像素**（如 140% → 37.8px）：交换链也是物理分辨率，1:1 显示 → 文字清晰。
     //   以前写死 27px 而交换链按逻辑尺寸建 → 被合成器放大 1.4 倍，弹幕就"发虚"。
-    int fontPx = (int)(27.0f*e.uiScale*e.dmFontPct + 0.5f);   // ★ 再乘"弹幕字号"倍率（上一轮这两行漏改了 → 拖了没反应）
+    int fontPx = (int)(27.0f*e.uiScale*effective + 0.5f);
     if(fontPx < 8) fontPx = 8;
     FT_Set_Pixel_Sizes(e.ftFace,0,fontPx);
     // 布局指标同步放大：观感与逻辑像素时完全一致，只是分辨率更高
-    g_dm.SetMetrics(27.0*e.uiScale*e.dmFontPct, 35.0*e.uiScale*e.dmFontPct);   // ★ 字高/行高一起乘
+    const double glyph=std::max(8.,27.0*e.uiScale*effective);
+    g_dm.SetMetrics(glyph, glyph*(35./27.));
+    e.dmOutline=(e.uiScale*e.pipScale>=1.25f)?2:1;
     e.dmUIScale = e.uiScale;
-    e.dmFontPctUsed = e.dmFontPct;   // ★ 记录本次用的字号倍率
+    e.dmFontPctUsed = effective;
     { char b[160]; snprintf(b,sizeof(b),"FT: layer ok 字号=%dpx(scale=%.2f) 层=%dx%d → 引擎字高=%.1f 行高=%.1f",
         fontPx,(double)e.uiScale,w,h,g_dm.GlyphH(),g_dm.RowH()); dsh_log(b); }
     // CPU 弹幕缓冲（BGRA）
@@ -980,7 +995,7 @@ static DmGpuGlyph* dm_gpu_glyph(uint32_t cp){
 static void dm_gpu_build(const wchar_t* const* texts,const float* xs,const float* ys,const unsigned* colors,int count){
     g.dmGpu.begin(g.dmW,g.dmH);
     int asc=(int)(g.ftFace->size->metrics.ascender>>6);
-    int topPad=(int)(6.0f*g.uiScale+0.5f);
+    int topPad=(int)(6.0f*g.uiScale*g.pipScale+0.5f);
     int drawn=0;
     for(int i=0;i<count;i++){
         const wchar_t* t=texts[i]; if(!t) continue;
@@ -1040,7 +1055,7 @@ extern "C" __declspec(dllexport) void WINAPI DshEngine_DrawDanmaku(const wchar_t
     // 每帧清成透明（含 count==0 → 空层，避免最后一条冻结在画面上）
     uint8_t* pdm=g.dmCpu; size_t npix=(size_t)g.dmW*g.dmH; for(size_t i=0;i<npix*4;i++) pdm[i]=0;
     int asc=(int)(g.ftFace->size->metrics.ascender>>6);
-    int topPad=(int)(6.0f*g.uiScale+0.5f);   // 顶部安全垫也按缩放走
+    int topPad=(int)(6.0f*g.uiScale*g.pipScale+0.5f);
     int th=g.dmOutline;                       // 描边粗细(px)
     int drawn=0;
     // 单个位图 blit。字节序契约：B,G,R,A（与 DXGI_FORMAT_B8G8R8A8_UNORM 一致）。
@@ -1873,7 +1888,7 @@ static double dsh_clock_ms_double(){
 static double dm_measure_w(const wchar_t* text) {
     double total = 0;
     if (!text || !g.ftFace) return 0;
-    double fallback = 27.0 * (double)g.uiScale;   // 无字形时的近似字宽（按缩放）
+    double fallback = g_dm.GlyphH();
     int len = (int)wcslen(text);
     for (int k = 0; k < len; k++) {
         uint32_t cp = (uint32_t)text[k];
@@ -1891,9 +1906,8 @@ static double dm_measure_w(const wchar_t* text) {
 __declspec(dllexport) void WINAPI DshEngine_SetDanmaku(const wchar_t* const* texts, const int* modes,
         const unsigned* colors, const double* times, int count) {
     if (count <= 0) { g_dm.Clear(); return; }
-    if (!g.ftFace) { // FreeType 未初始化则先初始化弹幕层（create_danmaku_layer 依赖 g.dev）
-        if (g.dev && g.w > 0 && g.h > 0) create_danmaku_layer(g, g.w, g.h);
-    }
+    if (g.dev && g.w > 0 && g.h > 0) create_danmaku_layer(g, g.pipW?g.pipW:g.w, g.pipH?g.pipH:g.h);
+    g_dm.SetMeasure(dm_measure_w);
     std::vector<dmlanes::DmInput> in;
     in.reserve(count);
     for (int i = 0; i < count; i++) {
@@ -1903,11 +1917,11 @@ __declspec(dllexport) void WINAPI DshEngine_SetDanmaku(const wchar_t* const* tex
         d.color = colors ? colors[i] : 0xFFFFFF;
         d.text = texts && texts[i] ? std::wstring(texts[i]) : std::wstring();   // 直接存 wchar（光栅化用）
         d.width = texts && texts[i] ? dm_measure_w(texts[i]) : 0;
-        d.height = 27.0*g.uiScale;   // 文字高按显示器缩放（布局指标与字号一致）
+        d.height = g_dm.GlyphH();
         in.push_back(d);
     }
     g_dm.SetDanmaku(in, (double)g.w, (double)g.h);
-    { char b[160]; snprintf(b,sizeof(b),"DM: SET count=%d g.w=%d g.h=%d ftFace=%p 字高=%.1f",count,g.w,g.h,(void*)g.ftFace,27.0*g.uiScale); dsh_log(b); }
+    { char b[160]; snprintf(b,sizeof(b),"DM: SET count=%d g.w=%d g.h=%d ftFace=%p 字高=%.1f",count,g.w,g.h,(void*)g.ftFace,g_dm.GlyphH()); dsh_log(b); }
 }
 
 // 配置同文本动态合并（可选）：windowMs = 每条合并弹幕的合并寿命（自出生起多少 ms 内接收同文本合并，超过即冻结、后续开新条）。
@@ -2030,9 +2044,26 @@ __declspec(dllexport) void WINAPI DshEngine_GetDanmakuOptions(float* opacity, fl
     if (scrollAreaPct) *scrollAreaPct = (float)g_dm.ScrollAreaPct();
     if (maxActive) *maxActive = g_dm.MaxActive();
 }
+// 与 draw_frame 的等比居中公式共用同一组视频尺寸，不读取解码器指针。
+__declspec(dllexport) double WINAPI DshEngine_VideoAspect(){
+    const int vw=g.vw.load(), vh=g.vh.load();
+    return g_mediaLoaded.load() && vw>0 && vh>0 ? double(vw)/vh : 0.;
+}
+__declspec(dllexport) void WINAPI DshEngine_SetPipOverlay(int x,int y,int w,int h,float scale){
+    if(w<=0 || h<=0 || g.w<=0 || g.h<=0){ x=y=w=h=0; scale=1.f; }
+    else {
+        x=std::clamp(x,0,g.w-1); y=std::clamp(y,0,g.h-1);
+        w=std::min(w,g.w-x); h=std::min(h,g.h-y);
+        scale=std::clamp(scale,.25f,1.f);
+    }
+    if(x==g.pipX && y==g.pipY && w==g.pipW && h==g.pipH && scale==g.pipScale)return;
+    g.pipX=x; g.pipY=y; g.pipW=w; g.pipH=h; g.pipScale=scale;
+    if(g.paused.load()) g.pausedRedraw.store(true);
+}
 __declspec(dllexport) int WINAPI DshEngine_GetDanmakuLayout(float* xs, float* ys, unsigned* cols, int capacity) {
     double clockMs = dsh_clock_ms_double();   // 浮点毫秒：位置子像素平滑
-    double pw = (double)g.w, ph = (double)g.h;
+    const int pw=g.pipW?g.pipW:g.w, ph=g.pipH?g.pipH:g.h;
+    if(pw<=0 || ph<=0 || !create_danmaku_layer(g,pw,ph)) return 0;
     g_dm.Tick(clockMs, pw, ph);
     auto& act = g_dm.Actives();
     int n = (int)act.size();
@@ -3063,6 +3094,7 @@ __declspec(dllexport) void WINAPI DshEngine_SetSpeed(float rate){
     dsh_log(b);
 }
 __declspec(dllexport) void WINAPI DshEngine_Shutdown(){
+    DshEngine_SetPipOverlay(0,0,0,0,1.f);
     dsh_log("Shutdown: 进入");
     g_run.store(false);
     g_reqCv.notify_all();

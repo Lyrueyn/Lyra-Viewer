@@ -194,7 +194,22 @@
                 <!-- 悬浮液态虹璃控制舱（GPU 丝滑滑入/淡出） -->
                 <Grid x:Name="ControlBar" VerticalAlignment="Bottom" Margin="16,0,16,14" Height="58" IsHitTestVisible="True"
                       PointerEntered="Bar_PointerEntered" PointerExited="Bar_PointerExited">
-                    <Border CornerRadius="20" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
+                    <!-- 小窗使用独立紧凑条，不改变常规模式的按钮显隐和进度条状态。 -->
+                    <Border x:Name="PipControls" Visibility="Collapsed" Background="#DB0C1829" CornerRadius="14" Padding="4,0">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PipPlay" Click="PlayBtn_Click" Content="{Binding Content, ElementName=PlayBtn}" Padding="0" MinWidth="0" MinHeight="0" Width="28" Height="26" FontSize="12" AutomationProperties.Name="播放或暂停"/>
+                            <Slider x:Name="PipSeek" Grid.Column="1" VerticalAlignment="Center" MinWidth="0" MinHeight="0" Minimum="0" Maximum="1" StepFrequency="0.001" SmallChange="0.01" IsThumbToolTipEnabled="False" Value="{Binding Value, ElementName=SeekSlider, Mode=TwoWay}" PointerPressed="Seek_PointerPressed" PointerReleased="Seek_PointerReleased" AutomationProperties.Name="小窗播放进度"/>
+                            <Button x:Name="PipSubtitle" Grid.Column="2" Click="SubBtn_Click" Visibility="{Binding Visibility, ElementName=SubBtn}" Content="CC" Padding="0" MinWidth="0" MinHeight="0" Width="28" Height="26" FontSize="11" AutomationProperties.Name="切换字幕"/>
+                            <Button x:Name="PipRestore" Grid.Column="3" Click="PipBtn_Click" Padding="0" MinWidth="0" MinHeight="0" Width="28" Height="26" AutomationProperties.Name="退出画中画" ToolTipService.ToolTip="退出画中画 (P)">
+                                <FontIcon Glyph="&#xE923;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="NormalControls" CornerRadius="20" BorderBrush="{StaticResource VideoGlassBorder}" BorderThickness="1.3">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                 <GradientStop Color="#F3364A60" Offset="0"/>

@@ -79,6 +79,10 @@ public static class DshNative
     // ★ UI 缩放（物理像素 ÷ DIP）：DLL 按它把弹幕字号/行高放大到物理像素（配合"交换链按物理像素建" → 文字清晰不虚）
     [DllImport("dsh_engine.dll", CallingConvention = CallingConvention.Winapi)]
     public static extern void DshEngine_SetUiScale(float scale);
+    [DllImport("dsh_engine.dll", CallingConvention = CallingConvention.Winapi)]
+    public static extern double DshEngine_VideoAspect();
+    [DllImport("dsh_engine.dll", CallingConvention = CallingConvention.Winapi)]
+    public static extern void DshEngine_SetPipOverlay(int left, int top, int width, int height, float scale);
     // HDR：DLL 内部自动识别 PQ/BT.2020 10bit 并做 BT.2390 色调映射；这两个导出供界面显示标识
     [DllImport("dsh_engine.dll", CallingConvention = CallingConvention.Winapi)]
     public static extern int DshEngine_IsHdr();            // 1=当前媒体是 HDR(PQ)
@@ -269,6 +273,22 @@ public sealed partial class VideoWindow : Window
             if (!_engineReady) return;
             (int pw, int ph) = ApplyRenderScale();
             DshNative.DshEngine_Resize(pw, ph);
+            if (_isPip) ApplyOverlayScale();
+        };
+        SubtitleBar.SizeChanged += (_, _) => { if (_isPip) ApplyOverlayScale(); };
+        SubtitleBar.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+        {
+            if (_isPip) ApplyOverlayScale();
+        });
+        AppWindow.Changed += (_, args) =>
+        {
+            if (!args.DidPresenterChange || !_engineReady) return;
+            // 系统也能直接退出画中画，不能只跟踪按钮和快捷键。
+            bool compact = AppWindow.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay;
+            if (compact == _isPip) return;
+            _isPip = compact;
+            _isFullscreen = AppWindow.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen;
+            ApplyViewLayout();
         };
         this.Closed += (s, e) =>
         {
@@ -289,6 +309,7 @@ public sealed partial class VideoWindow : Window
             try { App.Main?.DispatcherQueue.TryEnqueue(() => App.Main?.RefreshResumeProgressUi()); } catch { }
             try { _chainWindow?.Close(); } catch { }
             ResetDanmakuState();
+            _engineReady = false;
             DshNative.DshEngine_Shutdown();
         };
         this.Activated += (_, _) => { RootGrid.Focus(Microsoft.UI.Xaml.FocusState.Programmatic); };   // 激活即聚焦根，空格键才能收到
@@ -336,12 +357,14 @@ public sealed partial class VideoWindow : Window
     private void RevealBar()
     {
         if (!_barVisible) { _barVisible = true; MotionHelper.AnimateControlBar(ControlBar, true); }
+        if (_isPip && !_overlayBarVisible) ApplyOverlayScale();
         if (!_pointerOverBar && !_paused) { _barTimer?.Stop(); _barTimer?.Start(); }   // 重新计时
     }
     private void HideBar()
     {
         if (!_barVisible) return;
         _barVisible = false; MotionHelper.AnimateControlBar(ControlBar, false);   // 隐藏后点击穿透到视频层（点一下=暂停）
+        if (_isPip) ApplyOverlayScale();
     }
     private void Video_PointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => RevealBar();
     private void Video_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { _barTimer?.Stop(); HideBar(); }
@@ -3175,6 +3198,9 @@ public sealed partial class VideoWindow : Window
     private bool _isFullscreen;
     private bool _isTheater;
     private bool _isPip;
+    private bool _overlayBarVisible;
+    private double _pipAspect;
+    private double _renderScale = 1;
     private long _abPointA = -1;
     private long _abPointB = -1;
     private double _dmSavedOpacity = 100.0;
@@ -3434,6 +3460,13 @@ public sealed partial class VideoWindow : Window
             HighlightModeBtn(TheaterBtn, _isTheater && !_isFullscreen && !_isPip);
             HighlightModeBtn(PipBtn, _isPip);
             HighlightModeBtn(FullscreenBtn, _isFullscreen);
+            NormalControls.Visibility = _isPip ? Visibility.Collapsed : Visibility.Visible;
+            PipControls.Visibility = _isPip ? Visibility.Visible : Visibility.Collapsed;
+            ControlBar.Height = _isPip ? 34 : 58;
+            ControlBar.Margin = _isPip ? new Thickness(6,0,6,5) : new Thickness(16,0,16,14);
+            ApplyOverlayScale();
+            _pointerOverBar = false;
+            RevealBar();
         }
         catch { }
     }
@@ -3484,20 +3517,68 @@ public sealed partial class VideoWindow : Window
     {
         try
         {
-            if (_isFullscreen) _isFullscreen = false;
-            _isPip = !_isPip;
-            AppWindow.SetPresenter(_isPip
+            bool enter = !_isPip;
+            AppWindow.SetPresenter(enter
                 ? Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay
                 : Microsoft.UI.Windowing.AppWindowPresenterKind.Overlapped);
+            _isFullscreen = false;
+            _isPip = enter;
             ApplyViewLayout();
-            ShowOsd("❐", _isPip ? "画中画小窗模式" : "退出画中画");
+            if (!_isPip) ShowOsd("❐", "退出画中画");
         }
-        catch { }
+        catch (Exception ex) { DmLog("画中画切换失败：" + ex.Message); }
     }
 
     private void TheaterBtn_Click(object sender, RoutedEventArgs e) => ToggleTheater();
     private void PipBtn_Click(object sender, RoutedEventArgs e) => TogglePip();
     private void FullscreenBtn_Click(object sender, RoutedEventArgs e) => ToggleFullscreen();
+
+    /// <summary>画中画不只缩小窗口：字幕、弹幕字号、轨道和底边距按视频视区比例同步。</summary>
+    private void ApplyOverlayScale()
+    {
+        if (!_engineReady) return;
+        try
+        {
+            if (!_isPip)
+            {
+                SubtitleText.FontSize = 20;
+                SubtitleText.LineHeight = 26;
+                SubtitleBar.MaxWidth = 1200;
+                SubtitleBar.Padding = new Thickness(15,6,15,6);
+                SubtitleBar.CornerRadius = new CornerRadius(10);
+                SubtitleBar.Margin = new Thickness(0,0,0,82);
+                DshNative.DshEngine_SetPipOverlay(0,0,0,0,1);
+                return;
+            }
+            double w=VideoHost.ActualWidth, h=VideoHost.ActualHeight;
+            if (w<2 || h<2) return;
+            _overlayBarVisible = _barVisible;
+            _pipAspect = DshNative.DshEngine_VideoAspect();
+            double aspect = _pipAspect > 0 ? _pipAspect : w/h;
+            double vw=Math.Min(w,h*aspect), vh=Math.Min(h,w/aspect);
+            double x=(w-vw)/2, y=(h-vh)/2;
+            // 按实际视频长边缩放，极小窗口保留可读下限。系统缩放仅在转物理像素时计入。
+            double factor=Math.Clamp(Math.Max(vw,vh)/960,0.25,1);
+            double font=Math.Clamp(20*factor,11,20);
+            double pad=Math.Max(2,Math.Round(6*factor));
+            double gap=Math.Max(4,Math.Round(vh*.045));
+            double bottom=Math.Max(y+gap,_barVisible ? ControlBar.Height+ControlBar.Margin.Bottom+4 : 0);
+            SubtitleText.FontSize=font;
+            SubtitleText.LineHeight=Math.Ceiling(1.3*font);
+            SubtitleBar.Padding=new Thickness(pad*2,pad,pad*2,pad);
+            SubtitleBar.CornerRadius=new CornerRadius(Math.Max(4,10*factor));
+            SubtitleBar.MaxWidth=Math.Max(1,Math.Min(w*.94, Math.Max(vw*.94,Math.Min(260,w*.9))));
+            SubtitleBar.Margin=new Thickness(0,0,0,bottom);
+            double subHeight = SubtitleBar.Visibility==Visibility.Visible
+                ? Math.Max(SubtitleBar.ActualHeight,SubtitleText.LineHeight+2*pad+2)+4 : 0;
+            double usable = Math.Max(1,h-y-bottom-subHeight);
+            double basePixels=27*_renderScale*DmFontSlider.Value/100;
+            double dmScale=Math.Clamp(Math.Round(Math.Max(10*_renderScale,basePixels*factor))/basePixels,.25,1);
+            int Px(double value)=>(int)Math.Round(value*_renderScale);
+            DshNative.DshEngine_SetPipOverlay(Px(x),Px(y),Math.Max(1,Px(vw)),Math.Max(1,Px(usable)),(float)dmScale);
+        }
+        catch (Exception ex) { DmLog("画中画覆盖层缩放失败: " + ex.Message); }
+    }
 
     private static bool IsTextInputFocused(XamlRoot? root)
     {
@@ -3649,6 +3730,7 @@ public sealed partial class VideoWindow : Window
         double s = VideoPanel.XamlRoot?.RasterizationScale ?? 1.0;
         if (!(s >= 0.5 && s <= 4.0)) s = 1.0;
         if (Environment.GetEnvironmentVariable("DSH_NO_DPI_SWAP") == "1") s = 1.0;
+        _renderScale=s;
         double dw = VideoHost.ActualWidth, dh = VideoHost.ActualHeight;
         if (dw < 1 || dh < 1) return (1, 1);
         int pw = (int)Math.Max(1, dw * s), ph = (int)Math.Max(1, dh * s);
@@ -5034,7 +5116,7 @@ public sealed partial class VideoWindow : Window
     {
         try
         {
-            if (!_subOn || _subCues.Count == 0) { try { SubtitleBar.Visibility = Visibility.Collapsed; } catch { } return; }
+            if (!_subOn || _subCues.Count == 0) { SubtitleBar.Visibility = Visibility.Collapsed; return; }
             long pos = 0;
             try { pos = DshNative.DshEngine_GetClockPosMs(); } catch { }
             if (pos <= 0) return;
@@ -5042,7 +5124,7 @@ public sealed partial class VideoWindow : Window
             if (idx < 0) idx = 0;
             if (idx >= _subCues.Count) idx = _subCues.Count - 1;
             while (idx < _subCues.Count && pos >= _subCues[idx].End) idx++;
-            while (idx > 0 && pos < _subCues[idx].Start) idx--;
+            while (idx > 0 && (idx == _subCues.Count || pos < _subCues[idx].Start)) idx--;
             string txt = "";
             if (idx >= 0 && idx < _subCues.Count && pos >= _subCues[idx].Start && pos < _subCues[idx].End)
                 txt = _subCues[idx].Text;
@@ -5446,6 +5528,7 @@ public sealed partial class VideoWindow : Window
             DshNative.DshEngine_SetDanmakuOptions((float)op, (float)area, mx);
             DshNative.DshEngine_SetDanmakuFontPct((float)fp);
             DshNative.DshEngine_SetDanmakuSpeed((float)sp);
+            if (_isPip) ApplyOverlayScale();
         }
         catch { }
         if (!save) return;
@@ -5466,6 +5549,7 @@ public sealed partial class VideoWindow : Window
 
     private void UpdateSeekUi()
     {
+        if (_isPip && _engineReady && _pipAspect!=DshNative.DshEngine_VideoAspect()) ApplyOverlayScale();
         if (_seeking) return;
         long pos = DshNative.DshEngine_GetPosMs();
         long dur = DshNative.DshEngine_GetDurationMs();
@@ -6714,4 +6798,3 @@ public class ChainRowVm
     public Visibility DeleteVisibility => Kind == "version" && TaskId > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ErrorVisibility => string.IsNullOrEmpty(Error) ? Visibility.Collapsed : Visibility.Visible;
 }
-

@@ -249,6 +249,7 @@ size_t DanmakuEngine::ScrollActiveCount() const {
 }
 
 void DanmakuEngine::SetDanmaku(const std::vector<DmInput>& inputs, double pw, double ph) {
+    _inputGlyph=_glyphH;
     _all.clear();
     for (auto& in : inputs) {
         Item it; it.time = in.time; it.mode = in.mode; it.color = in.color; it.text = in.text;
@@ -270,6 +271,7 @@ void DanmakuEngine::Clear() {
 
 void DanmakuEngine::ClearActive() {
     _active.clear();
+    _lastW=_lastH=_lastRow=0;
 }
 
 // ★ seek 后重置：定位到第一条 time >= clockMs 的弹幕（前面的已飞过跳过），并清空在飞。
@@ -288,7 +290,37 @@ void DanmakuEngine::ResetTo(long clockMs) {
     _next = lo;
 }
 
+void DanmakuEngine::Reflow(double clockMs, double pw, double ph) {
+    if (_lastW==pw && _lastH==ph && _lastRow==_rowH) return;
+    if (_lastW>0 && _lastH>0 && _lastRow>0) {
+        const double timeRatio=double(_duration((long)pw))/_duration((long)_lastW);
+        for(auto& a:_active) {
+            // 保留滚动进度和固定弹幕的剩余寿命，避免缩窗时突然消失或倒退。
+            if (_lastW!=pw && clockMs>a.born) a.born=clockMs-(clockMs-a.born)*timeRatio;
+            if (_lastRow!=_rowH) {
+                const double width=_measure ? _measure(a.text.c_str()) : 0;
+                a.W=width>0 ? width : a.W*_rowH/_lastRow;
+            }
+            a.H=_glyphH;
+            if (a.mode==TYPE_FIX_BOTTOM)
+                a.y=ph-std::max(1.,std::round((_lastH-a.y)/_lastRow))*_rowH;
+            else if (a.mode==TYPE_FIX_TOP)
+                a.y=4+std::max(0.,std::round((a.y-4)/_lastRow))*_rowH;
+            else {
+                const double band=_scrollAreaPct/100.;
+                const double oldRange=std::max(1.,_lastH*band-_lastRow);
+                a.y=std::clamp(a.y/oldRange,0.,1.)*std::max(0.,ph*band-_rowH);
+            }
+            a.y=std::clamp(a.y,0.,std::max(0.,ph-_rowH));
+            a.xAccum=0;
+        }
+    }
+    _lastW=pw; _lastH=ph; _lastRow=_rowH;
+}
+
 void DanmakuEngine::Tick(double clockMs, double pw, double ph) {
+    if(pw<=0 || ph<=0) return;
+    Reflow(clockMs,pw,ph);
     (void)_lastClock;
     long dur = (long)_duration(pw);
     long clockL = (long)clockMs;   // 出生判断用整数毫秒（弹幕 time 是整数）
@@ -327,7 +359,7 @@ void DanmakuEngine::Tick(double clockMs, double pw, double ph) {
                 _next++;
                 std::wstring disp = it.text + L" x" + std::to_wstring(total);
                 Active a; a.text = disp; a.origText = it.text; a.mergeCount = total; a.mergeTime = clockL;
-                a.W = EstWidth(disp, _glyphH); a.H = it.H; a.x = 0; a.y = 0; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();   // ★ 随机入场延迟：打散"同文字等宽=等速→永远等距并排"的机械感
+                a.W = EstWidth(disp, _glyphH); a.H = _glyphH; a.x = 0; a.y = 0; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();
                 a.y = (it.mode == TYPE_SCROLL_LR) ? pickRow(_active, a, pw, clockMs, ph, rowH, 0, dur)
                                                   : pickRow(_active, a, pw, clockMs, ph, rowH, 0, dur);
                 if (rowLimit && a.y + a.H > rowBand) { _dropped++; continue; }   // ★ 合并线同样按显示区丢弃
@@ -338,11 +370,13 @@ void DanmakuEngine::Tick(double clockMs, double pw, double ph) {
         }
         _next++;
         double y = 0;
+        const double measured=(_measure && _inputGlyph!=_glyphH) ? _measure(it.text.c_str()) : 0;
+        const double width=measured>0 ? measured : it.W*_glyphH/_inputGlyph;
         // 顶部固定：从顶往下，选占用最少轨道；水平居中
         if (it.mode == TYPE_FIX_TOP) {
             y = pickTopRow(_active, ph, rowH, 0);          // 顶部固定：不受显示区域影响
             Active a; a.text = it.text; a.origText = it.text; a.mergeCount = 1; a.mergeTime = clockL;
-            a.W = it.W; a.H = it.H; a.x = (pw - a.W)/2; a.y = y; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();   // ★ 随机入场延迟：打散"同文字等宽=等速→永远等距并排"的机械感
+            a.W = width; a.H = _glyphH; a.x = (pw - a.W)/2; a.y = y; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();
             _active.push_back(std::move(a));
             continue;
         }
@@ -350,13 +384,13 @@ void DanmakuEngine::Tick(double clockMs, double pw, double ph) {
         if (it.mode == TYPE_FIX_BOTTOM) {
             y = pickBottomRow(_active, ph, rowH, 0);       // 底部固定：不受显示区域影响
             Active a; a.text = it.text; a.origText = it.text; a.mergeCount = 1; a.mergeTime = clockL;
-            a.W = it.W; a.H = it.H; a.x = (pw - a.W)/2; a.y = y; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();   // ★ 随机入场延迟：打散"同文字等宽=等速→永远等距并排"的机械感
+            a.W = width; a.H = _glyphH; a.x = (pw - a.W)/2; a.y = y; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();
             _active.push_back(std::move(a));
             continue;
         }
         // 滚动（mode1 右→左 / mode6 左→右 / mode7 按滚动）：选占用最少行（负载均衡 + 同行追尾提速防重叠），x 由下一段算
         Active a; a.text = it.text; a.origText = it.text; a.mergeCount = 1; a.mergeTime = clockL;
-        a.W = it.W; a.H = it.H; a.x = 0; a.y = 0; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();   // ★ 随机入场延迟：打散"同文字等宽=等速→永远等距并排"的机械感
+        a.W = width; a.H = _glyphH; a.x = 0; a.y = 0; a.color = it.color; a.mode = it.mode; a.born = it.time + entryDelayMs();
         a.y = (it.mode == TYPE_SCROLL_LR) ? pickRow(_active, a, pw, clockMs, ph, rowH, 0, dur)
                                           : pickRow(_active, a, pw, clockMs, ph, rowH, 0, dur);
         if (rowLimit && a.y + a.H > rowBand) { _dropped++; continue; }   // ★ 落在显示区外 → 丢弃（不渲染）

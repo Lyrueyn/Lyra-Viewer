@@ -28,7 +28,7 @@ constexpr int TYPE_SPECIAL = 7;
 //   mergeCount = 已合并条数（含自身）。mergeTime = 最后一次合并/出生的毫秒时间（合并窗口以它为准）。
 struct Active {
     std::wstring text; double x=0, y=0; double W=0; double H=27; unsigned color=0; int mode=0;
-    long born=0; double xAccum=0;
+    double born=0; double xAccum=0;
     std::wstring origText; int mergeCount = 1; long mergeTime = 0;
     double speedUp = 1.0;
 };
@@ -82,6 +82,9 @@ class DanmakuEngine {
 public:
     void SetDanmaku(const std::vector<DmInput>& inputs, double pw, double ph);
     void Tick(double clockMs, double pw, double ph);
+    // 字号变化时只重测在飞和新出生的文字，不遍历整部影片的弹幕。
+    using Measure = double (*)(const wchar_t*);
+    void SetMeasure(Measure measure) { _measure=measure; }
     std::vector<Active>& Actives() { return _active; }   // 非 const（光栅化要更新子像素残留 xAccum）
     size_t Total() const { return _all.size(); }          // 全量弹幕条数
     long FirstTime() const { return _all.empty() ? -1 : _all[0].time; }   // 第一条弹幕时间(ms)
@@ -133,6 +136,9 @@ public:
     double RowH()   const { return _rowH; }     // 诊断用
 
 private:
+    Measure _measure=nullptr;
+    double _lastW=0, _lastH=0, _lastRow=0, _inputGlyph=27;
+    void Reflow(double clockMs, double pw, double ph);
     struct Item { long time; int mode; unsigned color; std::wstring text; double W=0, H=27;
                   bool consumed = false; };   // consumed=true：已被并入某条合并线，不再单独出生
     std::vector<Item> _all;        // 全量弹幕（按 time 升序）
