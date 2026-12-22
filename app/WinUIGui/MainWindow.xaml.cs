@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using WinUIGui.NativeExtensions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -975,6 +976,20 @@ public sealed partial class MainWindow : Window
     // ---- 侧栏切换：首页 / 下载 / 合集 ----
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is Button nativeButton && nativeButton.Tag is string nativeTag &&
+            nativeTag.StartsWith("native:", StringComparison.OrdinalIgnoreCase))
+        {
+            string nativeId = nativeTag["native:".Length..];
+            var descriptor = NativeExtensionManager.Find(nativeId);
+            if (descriptor == null)
+            {
+                _ = ShowNativeExtensionErrorAsync("找不到原生扩展：" + nativeId);
+                return;
+            }
+            if (!NativeExtensionManager.Open(descriptor, out string nativeError))
+                _ = ShowNativeExtensionErrorAsync("打开原生扩展失败：" + nativeError);
+            return;
+        }
         if (sender is Button b && b.Tag is string tag)
         {
             _activeTab = tag;
@@ -1846,6 +1861,23 @@ public sealed partial class MainWindow : Window
     // ================= 通用扩展 Tab =================
     private readonly Dictionary<string, UserControl> _extensionViews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _extensionNavButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Button> _nativeNavButtons = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task ShowNativeExtensionErrorAsync(string message)
+    {
+        try
+        {
+            var dlg = new ContentDialog
+            {
+                Title = "原生扩展",
+                Content = message,
+                CloseButtonText = "确定",
+                XamlRoot = RootXamlRoot,
+            };
+            await dlg.ShowAsync();
+        }
+        catch { }
+    }
 
     /// <summary>
     /// 清单驱动：安装/启用一个带 sidebar 的读者扩展后，自动生成左侧 Tab + 书库页。
@@ -1858,6 +1890,7 @@ public sealed partial class MainWindow : Window
             ExtensionTabsHost.Children.Clear();
             ExtensionTabsHost.Visibility = Visibility.Collapsed;
             ExtensionNavs.Children.Clear();
+            _nativeNavButtons.Clear();
             _extensionViews.Clear();
             _extensionNavButtons.Clear();
 
@@ -1907,6 +1940,54 @@ public sealed partial class MainWindow : Window
                 button.Click += Nav_Click;
                 ExtensionNavs.Children.Add(button);
                 _extensionNavButtons[def.Info.Id] = button;
+            }
+            // 原生扩展（DLL）：同样挂左侧快捷按钮，点击开一个新的原生窗口。
+            foreach (var native in NativeExtensionManager.Discover())
+            {
+                var manifest = native.Manifest;
+                var icon = new FontIcon
+                {
+                    Glyph = NormalizeGlyph(manifest.Glyph, "\uE7FC"),
+                    FontSize = 20,
+                    Foreground = subBrush,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                var label = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(manifest.NavLabel) ? manifest.Name : manifest.NavLabel,
+                    Foreground = subBrush,
+                    FontSize = 10.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                var stack = new StackPanel
+                {
+                    Orientation = Orientation.Vertical,
+                    Spacing = 2,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                stack.Children.Add(icon);
+                stack.Children.Add(label);
+                var nativeButton = new Button
+                {
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    CornerRadius = new CornerRadius(15),
+                    Width = 56,
+                    Height = 54,
+                    Padding = new Thickness(0),
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Tag = "native:" + manifest.Id,
+                    Content = stack,
+                    Visibility = Visibility.Visible,
+                };
+                AutomationProperties.SetAutomationId(nativeButton, "NavNative_" + manifest.Id);
+                AutomationProperties.SetName(nativeButton, manifest.Name);
+                MotionHelper.AttachButtonSpring(nativeButton);
+                nativeButton.Click += Nav_Click;
+                ExtensionNavs.Children.Add(nativeButton);
+                _nativeNavButtons[manifest.Id] = nativeButton;
             }
             UpdateExtensionTabVisibility();
         }catch (Exception ex) { try { ExtStatusText.Text = "扩展 Tab 初始化失败：" + ex.Message; } catch { } }

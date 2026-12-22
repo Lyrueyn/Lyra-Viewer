@@ -120,4 +120,27 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Lyra.NativeExtensions\Lyra.NativeExtensions.csproj" />
+    <ProjectReference Include="..\LyraMinecraft\LyraMinecraft.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- 原生扩展：先由上面的 ProjectReference 构建，再复制到宿主输出目录的 extensions-native/<id>/。
+       插件自己的依赖（CmlLib 等）留在插件目录，WinUI 运行时由宿主提供。 -->
+  <Target Name="CopyNativeExtensions" AfterTargets="Build">
+    <ItemGroup>
+      <_LyraNativeMinecraftFiles Include="..\LyraMinecraft\bin\$(Configuration)\net10.0-windows10.0.26100.0\win-x64\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_LyraNativeMinecraftFiles)"
+          DestinationFiles="@(_LyraNativeMinecraftFiles->'$(OutDir)extensions-native\minecraft\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyNativeExtensionsToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_LyraNativeMinecraftPublishFiles Include="..\LyraMinecraft\bin\$(Configuration)\net10.0-windows10.0.26100.0\win-x64\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_LyraNativeMinecraftPublishFiles)"
+          DestinationFiles="@(_LyraNativeMinecraftPublishFiles->'$(PublishDir)extensions-native\minecraft\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>
