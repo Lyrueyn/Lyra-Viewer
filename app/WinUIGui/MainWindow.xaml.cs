@@ -180,13 +180,8 @@ public sealed partial class MainWindow : Window
         {
             AppWindow.Changed += (_, args) =>
             {
-                if (!args.DidPresenterChange) return;
-                bool min = AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter op &&
-                           op.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
-                if (min == _isMinimized) return;
-                _isMinimized = min;
-                SyncAmbientAnimations();
-                BackgroundVisibilityChanged(min);
+                if (args.DidPresenterChange || args.DidVisibilityChange || args.DidSizeChange)
+                    SyncHostMinimized();
             };
         }
         catch { }

@@ -7,6 +7,7 @@
 #include "Misc/DelayedAutoRegister.h"
 #include "Misc/Parse.h"
 #include "Windows/WindowsHWrapper.h"
+#include <CommCtrl.h>
 
 namespace LyraBackground
 {
@@ -26,6 +27,26 @@ namespace LyraBackground
         return (Style & ~WS_EX_APPWINDOW) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
     }
 
+    // WGC needs a real, non-minimized source. Keep this process's own render
+    // window outside the virtual desktop, even before the host finds its HWND.
+    static LRESULT CALLBACK ParkRenderer(HWND Window, UINT Msg, WPARAM W, LPARAM L, UINT_PTR Id, DWORD_PTR)
+    {
+        if (Msg == WM_NCDESTROY) ::RemoveWindowSubclass(Window, ParkRenderer, Id);
+        const LRESULT Result = ::DefSubclassProc(Window, Msg, W, L);
+        if (Msg == WM_WINDOWPOSCHANGING)
+        {
+            auto& Position = *reinterpret_cast<WINDOWPOS*>(L);
+            RECT Rect = {};
+            ::GetWindowRect(Window, &Rect);
+            const int Width = (Position.flags & SWP_NOSIZE) ? Rect.right - Rect.left : Position.cx;
+            Position.x = ::GetSystemMetrics(SM_XVIRTUALSCREEN) - FMath::Max(Width, 1) - 64;
+            Position.y = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
+            Position.flags = (Position.flags & ~SWP_NOMOVE) | SWP_NOACTIVATE;
+            if (!(Position.flags & SWP_NOZORDER)) Position.hwndInsertAfter = HWND_BOTTOM;
+        }
+        return Result;
+    }
+
     // Changing CREATESTRUCT::dwExStyle in HCBT_CREATEWND does not set the
     // actual extended style. Apply it to our HWND before its first ShowWindow.
     static LRESULT CALLBACK OnWindowMessage(int Code, WPARAM Param, LPARAM Data)
@@ -34,8 +55,13 @@ namespace LyraBackground
         {
             const auto& Msg = *reinterpret_cast<const CWPSTRUCT*>(Data);
             if ((Msg.message == WM_CREATE || (Msg.message == WM_SHOWWINDOW && Msg.wParam)) &&
-                IsRenderWindow(Msg.hwnd))
+                IsRenderWindow(Msg.hwnd) && !(::GetWindowLongW(Msg.hwnd, GWL_STYLE) & WS_CHILD))
             {
+                if (Msg.message == WM_CREATE && !::SetWindowSubclass(Msg.hwnd, ParkRenderer, 1, 0))
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Lyra: cannot park capture window"));
+                    FPlatformMisc::RequestExit(false);
+                }
                 const DWORD Old = static_cast<DWORD>(::GetWindowLongW(Msg.hwnd, GWL_EXSTYLE));
                 const DWORD Desired = BackgroundStyle(Old);
                 if (Old != Desired)
@@ -54,6 +80,15 @@ namespace LyraBackground
 
     static LRESULT CALLBACK OnWindowEvent(int Code, WPARAM Param, LPARAM Data)
     {
+        if (Code == HCBT_CREATEWND && IsRenderWindow(reinterpret_cast<HWND>(Param)))
+        {
+            auto* Create = reinterpret_cast<CBT_CREATEWNDW*>(Data)->lpcs;
+            if (!(Create->style & WS_CHILD))
+            {
+                Create->x = ::GetSystemMetrics(SM_XVIRTUALSCREEN) - FMath::Max(Create->cx, 1) - 64;
+                Create->y = ::GetSystemMetrics(SM_YVIRTUALSCREEN);
+            }
+        }
         if ((Code == HCBT_ACTIVATE || Code == HCBT_SETFOCUS) && IsRenderWindow(reinterpret_cast<HWND>(Param))) return 1;
         return ::CallNextHookEx(ActivationGuard, Code, Param, Data);
     }

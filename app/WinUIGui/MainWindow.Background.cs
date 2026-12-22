@@ -8,7 +8,10 @@ namespace WinUIGui;
 public sealed partial class MainWindow
 {
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint h,nint after,int x,int y,int w,int ht,uint flags);
-    [DllImport("user32.dll")] static extern bool ShowWindow(nint h,int cmd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(nint h);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(nint h,int cmd);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h,out Bounds rect);
+    [DllImport("user32.dll")] static extern bool IsIconic(nint h);
     delegate bool EnumProc(nint h,nint arg);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,nint arg);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint h,out uint pid);
@@ -44,6 +47,9 @@ public sealed partial class MainWindow
     nint _resizeHost;
     bool _inMoveSize;
     (int Width,int Height) _requestedSize;
+    bool _backgroundStopping, _closingBackground;
+    long _lastFrame, _lastProgress;
+    int _captureRetries;
     long _start;
     static readonly bool TraceBackground = Environment.GetEnvironmentVariable("LYRA_TRACE_BACKGROUND")=="1";
     static void LogBg(string message)
@@ -70,25 +76,65 @@ public sealed partial class MainWindow
         FeaturedBackdropImg.Opacity=enabled?0.07:0.22;
         UeState.Text=enabled?"关闭":"3D背景";
     }
-    internal void BackgroundVisibilityChanged(bool minimized)
+    void SyncHostMinimized()
     {
-        if(_sourceHandle==0)return;
+        bool minimized=IsIconic(WindowNative.GetWindowHandle(this));
+        if(_isMinimized==minimized)return;
+        _isMinimized=minimized;
+        SyncAmbientAnimations();
+        if(_source==null || _backgroundStopping)return;
         _resizeTimer?.Stop();
-        if(minimized){_inMoveSize=false;ShowWindow(_sourceHandle,0);}
-        else RestoreSource();
+        _inMoveSize=false;
+        if(minimized)
+        {
+            // Do not SW_HIDE the source. A hidden surface can stop delivering
+            // frames permanently. Disconnect this session before the host sleeps.
+            LogBg("SUSPEND");
+            ReleaseCapture();
+            return;
+        }
+        _start=Stopwatch.GetTimestamp();
+        _captureRetries=0;
+        LogBg("RESUME");
+        _requestedSize=default;
+        // The monitor waits for the host client size before creating a new pool.
     }
-    void RestoreSource()
+    bool Owned(nint hwnd,Process process)
     {
-        try { Align(force:true); } catch(Exception error){ FailBg(error); }
+        return hwnd!=0 && !process.HasExited && GetWindowThreadProcessId(hwnd,out var pid)!=0 && pid==process.Id;
+    }
+    void ReleaseCapture()
+    {
+        var capture=_wgc;
+        _wgc=null; // invalidate queued callbacks before disposal
+        if(capture==null)return;
+        try { capture.Dispose(); } catch(Exception error){LogBg("DISPOSE "+error);}
+        LogBg($"DETACH {capture.Frames}");
+        if(TraceBackground)
+        {
+            try { File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"samples.tsv"),capture.Samples.Select(s=>$"{s.time}\t{s.source}")); }
+            catch(Exception ex){Trace.WriteLine(ex);}
+        }
+    }
+    void RetryCapture(Exception error)
+    {
+        if(_isMinimized || _backgroundStopping || _source==null)return;
+        if(++_captureRetries>2){FailBg(error);return;}
+        LogBg("RECONNECT "+error.Message);
+        ReleaseCapture();
+        _requestedSize=default;
     }
     void UeCinemaBtn_Click(object sender,RoutedEventArgs e)
     {
+        if(_backgroundStopping){ShowStatus("正在关闭三维背景，请稍候再试");return;}
         if(_source!=null){StopBackground();ShowStatus("已恢复原背景");return;}
+        if(_closingBackground)return;
         try
         {
             var path=Path.Combine(AppContext.BaseDirectory,"Cinema","LyraCinema","Binaries","Win64","LyraCinema.exe");
             if(!File.Exists(path))throw new FileNotFoundException("未找到三维背景组件，请检查 Cinema 目录");
             _start=Stopwatch.GetTimestamp();
+            _captureRetries=0;
             _source=BackgroundLaunch.Start(path);
             LogBg($"START {_source.Id}");
             UeState.Text="启动中";
@@ -136,7 +182,7 @@ public sealed partial class MainWindow
     }
     void Align(bool force=false)
     {
-        if(_sourceHandle==0 || _isMinimized)return;
+        if(_source==null || _isMinimized || !Owned(_sourceHandle,_source))return;
         nint main=WindowNative.GetWindowHandle(this);
         if(!GetClientRect(main,out var rc)||rc.R<=0||rc.B<=0)return;
         if(!force && _requestedSize==(rc.R,rc.B))return;
@@ -156,31 +202,69 @@ public sealed partial class MainWindow
         try
         {
             if(source.HasExited) throw new InvalidOperationException($"渲染器退出：{source.ExitCode}");
-            // A dispatcher tick already in flight may resume after StopBackground.
-            if(_source!=source || _isMinimized || _liveBackdrop)return;
-            if((_wgc?.Frames??0)<3 && Stopwatch.GetElapsedTime(_start).TotalSeconds>60)throw new TimeoutException("获取背景帧超时");
-            if(_sourceHandle==0)
+            SyncHostMinimized(); // presenter change notifications are not guaranteed on every minimize
+            if(_source!=source || _backgroundStopping || _isMinimized)return;
+            if(!_liveBackdrop && Stopwatch.GetElapsedTime(_start).TotalSeconds>90)throw new TimeoutException("获取背景帧超时");
+            if(!Owned(_sourceHandle,source))
             {
+                ReleaseCapture();
                 _sourceHandle=RenderWindow(source.Id);
-                if(_sourceHandle==0)return;
-                Align();LogBg($"HWND {_sourceHandle}");return;
+                if(_sourceHandle==0)
+                {
+                    if(_liveBackdrop && Stopwatch.GetElapsedTime(_lastProgress).TotalSeconds>15)throw new TimeoutException("背景窗口失效");
+                    return;
+                }
+                _requestedSize=default;
+                LogBg($"HWND {_sourceHandle}");
+            }
+            if(IsIconic(_sourceHandle))ShowWindowAsync(_sourceHandle,4);
+            if(_requestedSize==default || !IsWindowVisible(_sourceHandle) ||
+                !GetWindowRect(_sourceHandle,out var bounds) || bounds.R>GetSystemMetrics(76))
+            {
+                Align(force:true);
+                if(Stopwatch.GetElapsedTime(_start).TotalSeconds>90 && _requestedSize==default)throw new TimeoutException("背景窗口不可用");
+                return;
             }
             if(_wgc==null)
             {
-                _wgc=new WgcBackground(LiveBackground,ex=>DispatcherQueue.TryEnqueue(()=>{if(_source==source)FailBg(ex);}));
-                _wgc.Start(_sourceHandle);return;
+                var dispatcher=DispatcherQueue;
+                WgcBackground? capture=null;
+                capture=new WgcBackground(LiveBackground,ex=>dispatcher.TryEnqueue(()=>
+                {
+                    if(_source==source && _wgc==capture)RetryCapture(ex);
+                }));
+                _wgc=capture;
+                _lastFrame=0;
+                _lastProgress=Stopwatch.GetTimestamp();
+                try { capture.Start(_sourceHandle); }
+                catch(Exception ex){RetryCapture(ex);}
+                return;
             }
-            if(_wgc.Frames>=3)
+            long frames=Interlocked.Read(ref _wgc.Frames);
+            if(frames!=_lastFrame)
             {
-                SetLive(true);LogBg("LIVE");
+                _lastProgress=Stopwatch.GetTimestamp();
+                if(frames>=3 && _lastFrame<3)
+                {
+                    if(!_liveBackdrop)SetLive(true);
+                    LogBg($"LIVE {source.Id} {frames}");
+                }
+                _lastFrame=frames;
+                if(frames>=60)_captureRetries=0;
             }
+            else if(Stopwatch.GetElapsedTime(_lastProgress).TotalSeconds>5)
+                RetryCapture(new TimeoutException("背景画面停止更新"));
         }
         catch(Exception ex){if(_source==source)FailBg(ex);}
     }
     void FailBg(Exception error){LogBg("ERROR "+error); StopBackground();ShowStatus("背景切换失败："+error.Message);}
     void StopBackground(bool closing=false)
     {
+        if(closing)_closingBackground=true;
+        if(_backgroundStopping)return;
         if(_source==null&&_wgc==null)return;
+        _backgroundStopping=true;
+        UeCinemaBtn.IsEnabled=false;
         AppWindow.Changed-=Follow;
         if(_resizeHost!=0 && _resizeProc!=null)RemoveWindowSubclass(_resizeHost,_resizeProc,ResizeId);
         _resizeHost=0;
@@ -188,36 +272,34 @@ public sealed partial class MainWindow
         if(_resizeTimer!=null){_resizeTimer.Stop();_resizeTimer.Tick-=ResizeSource;_resizeTimer=null;}
         _requestedSize=default;
         if(_sourceMonitor!=null){_sourceMonitor.Stop();_sourceMonitor.Tick-=CheckSource;_sourceMonitor=null;}
-        if(_sourceHandle!=0)PostMessage(_sourceHandle,0x0010,0,0);
-        _sourceHandle=0;
         var process=_source;_source=null;
-        if(process!=null)
+        ReleaseCapture();
+        if(process!=null && Owned(_sourceHandle,process))PostMessage(_sourceHandle,0x0010,0,0);
+        _sourceHandle=0;
+        if(!closing)SetLive(false);
+        if(process==null){_backgroundStopping=false;UeCinemaBtn.IsEnabled=true;return;}
+        var dispatcher=DispatcherQueue;
+        void WaitForOwnedProcess()
         {
-            void Reap()
+            bool exited=false;
+            try
             {
-                using(process)
-                {
-                    try
-                    {
-                        if(!process.WaitForExit(2500)) { process.Kill(true);process.WaitForExit(1000); }
-                    }
-                    catch(Exception ex){LogBg(ex.ToString());}
-                }
+                if(!process.WaitForExit(2500))process.Kill(entireProcessTree:true);
+                exited=process.WaitForExit(1500);
             }
-            // 关窗时不能依赖线程池：应用退出会回收后台线程。
-            if(closing)Reap();
-            else new Thread(Reap){Name="Lyra background shutdown",IsBackground=false}.Start();
-        }
-        if(_wgc!=null)
-        {
-            _wgc.Dispose();LogBg($"STOP {_wgc.Frames}");
-            if(TraceBackground)
+            catch(Exception ex){LogBg(ex.ToString());exited=process.HasExited;}
+            if(exited)LogBg($"EXIT {process.Id}");
+            if(closing){process.Dispose();return;}
+            if(!dispatcher.TryEnqueue(()=>
             {
-                try{File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"samples.tsv"),_wgc.Samples.Select(s=>$"{s.time}\t{s.source}"));}
-                catch(Exception ex){Trace.WriteLine(ex);}
-            }
-            _wgc=null;
+                if(exited || _closingBackground)process.Dispose();
+                if(_closingBackground)return;
+                if(!exited){_source=process;UeState.Text="重试关闭";ShowStatus("背景进程尚未退出，请重试关闭");}
+                _backgroundStopping=false;
+                UeCinemaBtn.IsEnabled=true;
+            }))process.Dispose();
         }
-        SetLive(false);
+        if(closing)WaitForOwnedProcess();
+        else new Thread(WaitForOwnedProcess){Name="Lyra background shutdown",IsBackground=false}.Start();
     }
 }
