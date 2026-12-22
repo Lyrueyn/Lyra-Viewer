@@ -6,6 +6,8 @@
 
 - `MinecraftNativeExtension.cs`：`INativeExtension` 入口，返回 `MinecraftLauncherView`
 - `MinecraftLauncherService.cs`：启动核心，不依赖 WinUI；使用 CmlLib.Core
+- `MinecraftContentService.cs`：本地 mods / resourcepacks / shaderpacks 列表、启用禁用、删除、哈希校验
+- `ModrinthService.cs`：Modrinth 搜索、版本筛选、主文件下载、SHA-512 校验、必需依赖递归安装
 - `MinecraftLauncherView.cs`：临时验证界面，只用了原生 WinUI 控件；正式界面可以整体替换
 - `extension.json`：原生扩展清单，放到主程序 `extensions-native/minecraft/` 下
 
@@ -20,6 +22,8 @@
 - 仅安装（不启动游戏）
 - 记住游戏目录、离线玩家名、内存和加载器选择
 - 捕获游戏 stdout/stderr 和退出码
+- Modrinth 搜索和下载核心（模组、资源包、光影包）
+- 本地内容管理核心（mods / resourcepacks / shaderpacks）
 
 ## 当前先做到什么
 
@@ -27,14 +31,17 @@
 
 - 支持离线账号、微软账号入口、原版安装、Java 自动获取、启动、日志
 - 支持 Fabric / Forge / NeoForge 安装；Quilt 已有代码但测试时 Quilt API 的 TLS 握手失败，需要在网络正常时再验一次
-- 模组管理、整合包、Modrinth / CurseForge 下载暂未接入
+- 整合包导入、CurseForge 下载暂未接入
 - 界面是临时的原生 WinUI 表单，后续由正式 UI 替换
+- Modrinth 搜索/下载和本地内容管理目前只有核心服务，临时界面还没加按钮；正式 UI 可以直接调用
 
 已做的无界面验证：
 
 - 原版 `1.7.10` 安装 + Java 自动下载 + `BuildProcessAsync`
 - `1.20.4` Fabric、Forge、NeoForge 的仅安装流程
-- 尚未用真实微软账号完成授权；尚未实际启动 Minecraft 游戏窗口
+- 实际启动 Fabric `1.20.4`：游戏窗口出现、日志持续输出、进程正常响应，随后手动结束测试进程
+- Modrinth 搜索 `sodium`、下载 `sodium-fabric-0.5.8+mc1.20.4.jar`、SHA-512 校验、禁用/启用切换
+- 尚未用真实微软账号完成授权；Quilt 安装尚未在正常网络下确认
 
 ## 构建
 
