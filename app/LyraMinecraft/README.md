@@ -15,15 +15,26 @@
 - 下载并安装原版（含自动获取 Mojang Java 运行时）
 - 生成启动参数
 - 离线账号启动
+- 微软账号登录（`CmlLib.Core.Auth.Microsoft`，首次登录会打开 WebView2 授权窗口）
+- Fabric / Quilt / Forge / NeoForge 加载器安装
+- 仅安装（不启动游戏）
+- 记住游戏目录、离线玩家名、内存和加载器选择
 - 捕获游戏 stdout/stderr 和退出码
 
 ## 当前先做到什么
 
 第一版是**核心验证版**：
 
-- 支持离线账号、原版安装、Java 自动获取、启动、日志
-- 微软正版登录、Forge/NeoForge/Fabric/Quilt 安装器、模组/整合包、CurseForge 下载暂未接入
+- 支持离线账号、微软账号入口、原版安装、Java 自动获取、启动、日志
+- 支持 Fabric / Forge / NeoForge 安装；Quilt 已有代码但测试时 Quilt API 的 TLS 握手失败，需要在网络正常时再验一次
+- 模组管理、整合包、Modrinth / CurseForge 下载暂未接入
 - 界面是临时的原生 WinUI 表单，后续由正式 UI 替换
+
+已做的无界面验证：
+
+- 原版 `1.7.10` 安装 + Java 自动下载 + `BuildProcessAsync`
+- `1.20.4` Fabric、Forge、NeoForge 的仅安装流程
+- 尚未用真实微软账号完成授权；尚未实际启动 Minecraft 游戏窗口
 
 ## 构建
 

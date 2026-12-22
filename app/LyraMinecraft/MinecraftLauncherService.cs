@@ -1,13 +1,22 @@
+extern alias NeoForgePkg;
 using System.Diagnostics;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
+using CmlLib.Core.Auth.Microsoft;
 using CmlLib.Core.Installers;
+using CmlLib.Core.ModLoaders.FabricMC;
+using CmlLib.Core.ModLoaders.QuiltMC;
 using CmlLib.Core.ProcessBuilder;
 using CmlLib.Core.VersionMetadata;
+using ForgeInstallOptions = CmlLib.Core.Installer.Forge.ForgeInstallOptions;
+using ForgeInstaller = CmlLib.Core.Installer.Forge.ForgeInstaller;
+using NeoForgeInstallOptions = NeoForgePkg::CmlLib.Core.Installer.NeoForge.Installers.NeoForgeInstallOptions;
+using NeoForgeInstaller = NeoForgePkg::CmlLib.Core.Installer.NeoForge.NeoForgeInstaller;
 
 namespace LyraMinecraft;
 
 public sealed record MinecraftVersionInfo(string Name, string Type, DateTimeOffset ReleaseTime, bool Installed);
+public enum MinecraftLoaderKind { Vanilla, Fabric, Quilt, Forge, NeoForge }
 
 /// <summary>
 /// 启动核心：不依赖任何 WinUI 类型，后续 UI 可以完全替换而不动这一层。
@@ -16,6 +25,8 @@ public sealed class MinecraftLauncherService
 {
     private Process? _gameProcess;
     private CancellationTokenSource? _operationCts;
+    private MSession? _microsoftSession;
+    private JELoginHandler? _loginHandler;
     private long _lastFileTick;
     private long _lastByteTick;
 
@@ -25,6 +36,8 @@ public sealed class MinecraftLauncherService
     public event Action<int?>? GameExited;
 
     public bool IsGameRunning => _gameProcess is { HasExited: false };
+    public bool HasMicrosoftAccount => _microsoftSession != null;
+    public string? MicrosoftAccountName => _microsoftSession?.Username;
 
     public static MinecraftPath CreatePath(string gameDirectory)
     {
@@ -56,8 +69,47 @@ public sealed class MinecraftLauncherService
             .ToList();
     }
 
-    public async Task InstallAndLaunchAsync(string gameDirectory, string versionName, string username,
-        int memoryMb, CancellationToken ct)
+    public async Task<string> LoginMicrosoftAsync(CancellationToken ct)
+    {
+        StatusChanged?.Invoke("正在打开微软登录窗口…");
+        _loginHandler = JELoginHandlerBuilder.BuildDefault();
+        var session = await _loginHandler.AuthenticateInteractively(ct);
+        if (session == null || string.IsNullOrWhiteSpace(session.Username))
+            throw new InvalidOperationException("微软账号登录没有返回有效会话。");
+        _microsoftSession = session;
+        StatusChanged?.Invoke("微软账号已登录：" + session.Username);
+        return session.Username;
+    }
+
+    public async Task<string?> TryRestoreMicrosoftAsync(CancellationToken ct)
+    {
+        try
+        {
+            _loginHandler ??= JELoginHandlerBuilder.BuildDefault();
+            var session = await _loginHandler.AuthenticateSilently(ct);
+            if (session != null && !string.IsNullOrWhiteSpace(session.Username))
+            {
+                _microsoftSession = session;
+                StatusChanged?.Invoke("已恢复微软账号：" + session.Username);
+                return session.Username;
+            }
+        }
+        catch
+        {
+            // 没有保存的账号或令牌已过期；保持离线模式，不弹出登录窗口。
+        }
+        return null;
+    }
+
+    public async Task SignOutMicrosoftAsync(CancellationToken ct = default)
+    {
+        try { if (_loginHandler != null) await _loginHandler.Signout(ct); } catch { }
+        _microsoftSession = null;
+        StatusChanged?.Invoke("已退出微软账号，将使用离线账号。");
+    }
+
+    public async Task<string> InstallAndLaunchAsync(string gameDirectory, string versionName, string username,
+        int memoryMb, CancellationToken ct, MinecraftLoaderKind loader = MinecraftLoaderKind.Vanilla, bool launch = true)
     {
         if (string.IsNullOrWhiteSpace(versionName)) throw new InvalidOperationException("请先选择游戏版本");
         if (string.IsNullOrWhiteSpace(username)) throw new InvalidOperationException("请填写玩家名");
@@ -69,7 +121,15 @@ public sealed class MinecraftLauncherService
         var launcher = new MinecraftLauncher(path);
         StatusChanged?.Invoke("读取版本信息…");
 
-        var version = await launcher.GetVersionAsync(versionName, token);
+        string targetVersion = versionName;
+        if (loader != MinecraftLoaderKind.Vanilla)
+        {
+            token.ThrowIfCancellationRequested();
+            targetVersion = await InstallLoaderAsync(launcher, path, versionName, loader, token);
+            StatusChanged?.Invoke("加载器已生成版本：" + targetVersion + "，检查游戏文件…");
+        }
+
+        var version = await launcher.GetVersionAsync(targetVersion, token);
         StatusChanged?.Invoke("检查并安装游戏文件…");
 
         var fileProgress = new InlineProgress<InstallerProgressChangedEventArgs>(e =>
@@ -94,14 +154,20 @@ public sealed class MinecraftLauncherService
         await launcher.InstallAsync(version, fileProgress, byteProgress, token);
         token.ThrowIfCancellationRequested();
 
+        if (!launch)
+        {
+            StatusChanged?.Invoke("安装完成：" + targetVersion + "（未启动游戏）");
+            return targetVersion;
+        }
+
         string? javaPath = launcher.GetJavaPath(version) ?? launcher.GetDefaultJavaPath();
         if (string.IsNullOrWhiteSpace(javaPath))
             throw new InvalidOperationException("没有找到可用的 Java 运行时；Mojang Java 下载可能在下载阶段失败了。");
 
-        StatusChanged?.Invoke("构建启动参数，准备启动 " + versionName + "…");
+        StatusChanged?.Invoke("构建启动参数，准备启动 " + targetVersion + "…");
         var option = new MLaunchOption
         {
-            Session = MSession.CreateOfflineSession(username.Trim()),
+            Session = _microsoftSession ?? MSession.CreateOfflineSession(username.Trim()),
             JavaPath = javaPath,
             MaximumRamMb = memoryMb,
             MinimumRamMb = Math.Min(512, memoryMb / 2),
@@ -110,14 +176,103 @@ public sealed class MinecraftLauncherService
             GameLauncherName = "Lyra Viewer",
             GameLauncherVersion = "0.1.0",
         };
-        Process process = await launcher.BuildProcessAsync(versionName, option, token);
+        Process process = await launcher.BuildProcessAsync(targetVersion, option, token);
         AttachGameProcess(process);
-        StatusChanged?.Invoke("正在启动 Minecraft " + versionName + "（离线账号：" + username.Trim() + "）…");
+        string accountLabel = _microsoftSession != null ? "微软账号：" + _microsoftSession.Username : "离线账号：" + username.Trim();
+        StatusChanged?.Invoke("正在启动 Minecraft " + targetVersion + "（" + accountLabel + "）…");
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        StatusChanged?.Invoke("Minecraft " + versionName + " 已启动；日志会显示在下方。");
+        StatusChanged?.Invoke("Minecraft " + targetVersion + " 已启动；日志会显示在下方。");
+        return targetVersion;
     }
+
+    private async Task<string> InstallLoaderAsync(MinecraftLauncher launcher, MinecraftPath path,
+        string gameVersion, MinecraftLoaderKind loader, CancellationToken ct)
+    {
+        var http = new HttpClient();
+        switch (loader)
+        {
+            case MinecraftLoaderKind.Fabric:
+            {
+                StatusChanged?.Invoke("正在安装 Fabric…");
+                var installer = new FabricInstaller(http);
+                var installed = await installer.Install(gameVersion, path);
+                if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Fabric 安装没有返回版本名。");
+                return installed;
+            }
+            case MinecraftLoaderKind.Quilt:
+            {
+                StatusChanged?.Invoke("正在安装 Quilt…");
+                var installer = new QuiltInstaller(http);
+                var installed = await installer.Install(gameVersion, path);
+                if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Quilt 安装没有返回版本名。");
+                return installed;
+            }
+            case MinecraftLoaderKind.Forge:
+            {
+                string? javaPath = await EnsureBaseAndJavaAsync(launcher, gameVersion, ct);
+                StatusChanged?.Invoke("正在安装 Forge（会下载 Forge 安装器并运行它）…");
+                var options = new ForgeInstallOptions
+                {
+                    JavaPath = javaPath,
+                    FileProgress = MakeFileProgress(),
+                    ByteProgress = MakeByteProgress(),
+                    InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[forge] " + line)),
+                    CancellationToken = ct,
+                };
+                var installed = await new ForgeInstaller(launcher).Install(gameVersion, options);
+                if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Forge 安装没有返回版本名。");
+                return installed;
+            }
+            case MinecraftLoaderKind.NeoForge:
+            {
+                string? javaPath = await EnsureBaseAndJavaAsync(launcher, gameVersion, ct);
+                StatusChanged?.Invoke("正在安装 NeoForge（会下载 NeoForge 安装器并运行它）…");
+                var options = new NeoForgeInstallOptions
+                {
+                    JavaPath = javaPath,
+                    FileProgress = MakeFileProgress(),
+                    ByteProgress = MakeByteProgress(),
+                    InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[neoforge] " + line)),
+                    CancellationToken = ct,
+                };
+                var installed = await new NeoForgeInstaller(launcher).Install(gameVersion, options);
+                if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("NeoForge 安装没有返回版本名。");
+                return installed;
+            }
+            default:
+                return gameVersion;
+        }
+    }
+
+    private async Task<string?> EnsureBaseAndJavaAsync(MinecraftLauncher launcher, string gameVersion, CancellationToken ct)
+    {
+        StatusChanged?.Invoke("准备原版文件与 Java 运行时（安装器需要 Java）…");
+        await launcher.InstallAsync(gameVersion, MakeFileProgress(), MakeByteProgress(), ct);
+        var baseVersion = await launcher.GetVersionAsync(gameVersion, ct);
+        return launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
+    }
+
+    private IProgress<InstallerProgressChangedEventArgs> MakeFileProgress() => new InlineProgress<InstallerProgressChangedEventArgs>(e =>
+    {
+        long now = Environment.TickCount64;
+        if (now - Interlocked.Read(ref _lastFileTick) < 200) return;
+        Interlocked.Exchange(ref _lastFileTick, now);
+        string text = e.TotalTasks > 0 ? $"{e.ProgressedTasks}/{e.TotalTasks}  {e.Name}" : (e.Name ?? "");
+        double ratio = e.TotalTasks > 0 ? e.ProgressedTasks / (double)e.TotalTasks : 0;
+        ProgressChanged?.Invoke(Math.Clamp(ratio, 0, 1), text);
+    });
+
+    private IProgress<ByteProgress> MakeByteProgress() => new InlineProgress<ByteProgress>(e =>
+    {
+        long now = Environment.TickCount64;
+        if (now - Interlocked.Read(ref _lastByteTick) < 150) return;
+        Interlocked.Exchange(ref _lastByteTick, now);
+        long total = Math.Max(e.TotalBytes, 1);
+        ProgressChanged?.Invoke(Math.Clamp(e.ProgressedBytes / total, 0, 1),
+            $"下载 {e.ProgressedBytes / 1048576.0:0.0}/{total / 1048576.0:0.0} MB");
+    });
 
     private void AttachGameProcess(Process process)
     {
