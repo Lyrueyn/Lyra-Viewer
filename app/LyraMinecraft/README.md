@@ -64,3 +64,37 @@ dotnet build -c Release app\LyraMinecraft\LyraMinecraft.csproj
 ```
 
 主程序启动时扫描 `extensions-native/*/extension.json`，在左侧生成快捷按钮；点击打开独立原生窗口。
+
+## 给正式 UI 的核心 API
+
+### `MinecraftLauncherService`
+
+- `GetVersionsAsync(gameDirectory, ct)`：正式版 + 本地自定义版本
+- `LoginMicrosoftAsync(ct)` / `TryRestoreMicrosoftAsync(ct)` / `SignOutMicrosoftAsync(ct)`
+- `InstallAndLaunchAsync(gameDirectory, versionName, username, memoryMb, ct, loader, launch, instanceName, loaderVersion)`
+  - `loader` 支持 Vanilla / Fabric / Quilt / Forge / NeoForge
+  - `launch=false` 只安装
+  - `instanceName` 非空时创建/使用 `instances/<name>` 独立实例
+- `StopGame()` / `CancelInstall()`
+- `ListInstances(gameDirectory)` / `GetInstanceDirectory(gameDirectory, name)`
+
+### `MinecraftContentService`
+
+- `List(gameDir, kind)`、`SetEnabled(...)`、`Delete(...)`
+- `kind`：`Mods` / `ResourcePacks` / `ShaderPacks`
+
+### `ModrinthService`
+
+- `SearchAsync(query, projectType, gameVersion, loader, limit, offset, ct)`
+- `GetVersionsAsync(projectId, gameVersion, loader, ct)`
+- `InstallAsync(gameDirectory, projectId, projectType, gameVersion, loader, ct)`
+  - 自动根据项目类型放进 mods / resourcepacks / shaderpacks，校验 SHA-512，递归安装必需依赖
+
+### `MinecraftModpackService`
+
+- `ImportAsync(launcher, gameDirectory, mrpackPath, instanceName, progress, ct)`
+  - 读取 `modrinth.index.json`
+  - 安装声明的基础版本和加载器
+  - 下载并校验 files
+  - 解压 `overrides` 和 `client-overrides`
+  - 返回实例目录、目标版本、加载器版本、已下载文件数和解压数

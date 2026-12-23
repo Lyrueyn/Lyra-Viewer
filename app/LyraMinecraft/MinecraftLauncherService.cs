@@ -207,9 +207,9 @@ public sealed class MinecraftLauncherService
             {
                 StatusChanged?.Invoke("正在安装 Fabric…");
                 var installer = new FabricInstaller(http);
-                var installed = string.IsNullOrWhiteSpace(loaderVersion)
-                    ? await installer.Install(gameVersion, path)
-                    : await installer.Install(gameVersion, loaderVersion!, path);
+                var installed = await RetryLoaderAsync(() => string.IsNullOrWhiteSpace(loaderVersion)
+                    ? installer.Install(gameVersion, path)
+                    : installer.Install(gameVersion, loaderVersion!, path), ct);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Fabric 安装没有返回版本名。");
                 return installed;
             }
@@ -217,9 +217,9 @@ public sealed class MinecraftLauncherService
             {
                 StatusChanged?.Invoke("正在安装 Quilt…");
                 var installer = new QuiltInstaller(http);
-                var installed = string.IsNullOrWhiteSpace(loaderVersion)
-                    ? await installer.Install(gameVersion, path)
-                    : await installer.Install(gameVersion, loaderVersion!, path);
+                var installed = await RetryLoaderAsync(() => string.IsNullOrWhiteSpace(loaderVersion)
+                    ? installer.Install(gameVersion, path)
+                    : installer.Install(gameVersion, loaderVersion!, path), ct);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Quilt 安装没有返回版本名。");
                 return installed;
             }
@@ -235,9 +235,10 @@ public sealed class MinecraftLauncherService
                     InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[forge] " + line)),
                     CancellationToken = ct,
                 };
-                var installed = string.IsNullOrWhiteSpace(loaderVersion)
-                    ? await new ForgeInstaller(launcher).Install(gameVersion, options)
-                    : await new ForgeInstaller(launcher).Install(gameVersion, loaderVersion!, options);
+                var forgeInstaller = new ForgeInstaller(launcher);
+                var installed = await RetryLoaderAsync(() => string.IsNullOrWhiteSpace(loaderVersion)
+                    ? forgeInstaller.Install(gameVersion, options)
+                    : forgeInstaller.Install(gameVersion, loaderVersion!, options), ct);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Forge 安装没有返回版本名。");
                 return installed;
             }
@@ -253,9 +254,10 @@ public sealed class MinecraftLauncherService
                     InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[neoforge] " + line)),
                     CancellationToken = ct,
                 };
-                var installed = string.IsNullOrWhiteSpace(loaderVersion)
-                    ? await new NeoForgeInstaller(launcher).Install(gameVersion, options)
-                    : await new NeoForgeInstaller(launcher).Install(gameVersion, loaderVersion!, options);
+                var neoInstaller = new NeoForgeInstaller(launcher);
+                var installed = await RetryLoaderAsync(() => string.IsNullOrWhiteSpace(loaderVersion)
+                    ? neoInstaller.Install(gameVersion, options)
+                    : neoInstaller.Install(gameVersion, loaderVersion!, options), ct);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("NeoForge 安装没有返回版本名。");
                 return installed;
             }
@@ -270,6 +272,21 @@ public sealed class MinecraftLauncherService
         var baseVersion = await launcher.GetVersionAsync(gameVersion, ct);
         await InstallWithRetryAsync(launcher, baseVersion, MakeFileProgress(), MakeByteProgress(), ct);
         return launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
+    }
+
+    private static async Task<T> RetryLoaderAsync<T>(Func<Task<T>> action, CancellationToken ct)
+    {
+        Exception? last = null;
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try { return await action(); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = ex;
+                if (attempt < 3) await Task.Delay(1200 * attempt, ct);
+            }
+        }
+        throw last ?? new InvalidOperationException("加载器安装失败");
     }
 
     private static async Task InstallWithRetryAsync(MinecraftLauncher launcher, IVersion version,
