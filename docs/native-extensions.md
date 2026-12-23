@@ -14,8 +14,15 @@
 app/
   Lyra.NativeExtensions/     宿主与插件共享的极小契约（不引用 WinUI）
   WinUIGui/NativeExtensions/ 扫描、加载 ALC、创建原生窗口
-  LyraMinecraft/             第一个原生扩展（Minecraft 启动器）
 ```
+
+第一个原生扩展（Minecraft 启动器）在独立仓库维护：
+
+```text
+Lyrueyn/Lyra-Extension-Minecraft
+```
+
+插件仓库通过本地 NuGet 包 `nuget/Lyra.NativeExtensions.1.0.0.nupkg` 引用契约；主仓库不再包含插件源码，也不再在构建时自动构建插件。
 
 ## extension.json
 
@@ -55,5 +62,6 @@ public interface INativeExtension
 
 - `nativeApiVersion` 只支持 1
 - 暂不做热卸载；关闭窗口后插件程序集保留到主程序退出
-- 原生插件不通过扩展中心下载安装，目前随主程序构建复制到 `extensions-native/`
+- 原生插件需要单独下载并解压到主程序的 `extensions-native/<id>/`；独立仓库的发布 zip 结构就是该目录的根部
+- 扩展中心目前只管理 HTML 扩展，原生插件的自动安装/更新入口还没有接入
 - 原生扩展的正式界面由扩展自己实现；主程序只提供窗口、标题和基础生命周期
