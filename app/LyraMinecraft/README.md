@@ -8,6 +8,7 @@
 - `MinecraftLauncherService.cs`：启动核心，不依赖 WinUI；使用 CmlLib.Core
 - `MinecraftContentService.cs`：本地 mods / resourcepacks / shaderpacks 列表、启用禁用、删除、哈希校验
 - `ModrinthService.cs`：Modrinth 搜索、版本筛选、主文件下载、SHA-512 校验、必需依赖递归安装
+- `MinecraftModpackService.cs`：`.mrpack` 解析、加载器解析、文件下载、overrides / client-overrides 解压
 - `MinecraftLauncherView.cs`：临时验证界面，只用了原生 WinUI 控件；正式界面可以整体替换
 - `extension.json`：原生扩展清单，放到主程序 `extensions-native/minecraft/` 下
 
@@ -24,6 +25,8 @@
 - 捕获游戏 stdout/stderr 和退出码
 - Modrinth 搜索和下载核心（模组、资源包、光影包）
 - 本地内容管理核心（mods / resourcepacks / shaderpacks）
+- 实例隔离：`instances/<name>` 使用独立 mods / saves / config，通过目录联接共享 assets、libraries、versions、runtime
+- Modrinth `.mrpack` 整合包导入核心
 
 ## 当前先做到什么
 
@@ -39,8 +42,11 @@
 
 - 原版 `1.7.10` 安装 + Java 自动下载 + `BuildProcessAsync`
 - `1.20.4` Fabric、Forge、NeoForge 的仅安装流程
-- 实际启动 Fabric `1.20.4`：游戏窗口出现、日志持续输出、进程正常响应，随后手动结束测试进程
+- 实际启动 Fabric `1.20.4`（共享目录）：游戏窗口出现、日志持续输出
+- 实际启动 Fabric `1.20.4`（`instances/testinst` 独立实例）：补齐 versions 联接后游戏窗口正常出现，独立实例日志写入实例目录
 - Modrinth 搜索 `sodium`、下载 `sodium-fabric-0.5.8+mc1.20.4.jar`、SHA-512 校验、禁用/启用切换
+- Modrinth 搜索 `iris`，自动递归安装 Sodium 依赖
+- 合成 `.mrpack` 导入：`mods/example.jar` 下载并校验，`overrides` + `client-overrides` 解压，实例目录与 metadata 生成
 - 尚未用真实微软账号完成授权；Quilt 安装尚未在正常网络下确认
 
 ## 构建

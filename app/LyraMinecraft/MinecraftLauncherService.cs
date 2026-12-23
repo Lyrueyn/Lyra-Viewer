@@ -1,5 +1,6 @@
 extern alias NeoForgePkg;
 using System.Diagnostics;
+using System.Text.Json;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Auth.Microsoft;
@@ -7,6 +8,7 @@ using CmlLib.Core.Installers;
 using CmlLib.Core.ModLoaders.FabricMC;
 using CmlLib.Core.ModLoaders.QuiltMC;
 using CmlLib.Core.ProcessBuilder;
+using CmlLib.Core.Version;
 using CmlLib.Core.VersionMetadata;
 using ForgeInstallOptions = CmlLib.Core.Installer.Forge.ForgeInstallOptions;
 using ForgeInstaller = CmlLib.Core.Installer.Forge.ForgeInstaller;
@@ -109,7 +111,8 @@ public sealed class MinecraftLauncherService
     }
 
     public async Task<string> InstallAndLaunchAsync(string gameDirectory, string versionName, string username,
-        int memoryMb, CancellationToken ct, MinecraftLoaderKind loader = MinecraftLoaderKind.Vanilla, bool launch = true)
+        int memoryMb, CancellationToken ct, MinecraftLoaderKind loader = MinecraftLoaderKind.Vanilla, bool launch = true,
+        string? instanceName = null, string? loaderVersion = null)
     {
         if (string.IsNullOrWhiteSpace(versionName)) throw new InvalidOperationException("请先选择游戏版本");
         if (string.IsNullOrWhiteSpace(username)) throw new InvalidOperationException("请填写玩家名");
@@ -125,7 +128,7 @@ public sealed class MinecraftLauncherService
         if (loader != MinecraftLoaderKind.Vanilla)
         {
             token.ThrowIfCancellationRequested();
-            targetVersion = await InstallLoaderAsync(launcher, path, versionName, loader, token);
+            targetVersion = await InstallLoaderAsync(launcher, path, versionName, loader, token, loaderVersion);
             StatusChanged?.Invoke("加载器已生成版本：" + targetVersion + "，检查游戏文件…");
         }
 
@@ -151,8 +154,14 @@ public sealed class MinecraftLauncherService
                 $"下载 {e.ProgressedBytes / 1048576.0:0.0}/{total / 1048576.0:0.0} MB");
         });
 
-        await launcher.InstallAsync(version, fileProgress, byteProgress, token);
+        await InstallWithRetryAsync(launcher, version, fileProgress, byteProgress, token);
         token.ThrowIfCancellationRequested();
+
+        MinecraftPath? instancePath = null;
+        if (!string.IsNullOrWhiteSpace(instanceName))
+        {
+            instancePath = PrepareInstance(path, instanceName!, targetVersion, loader, loaderVersion);
+        }
 
         if (!launch)
         {
@@ -175,6 +184,7 @@ public sealed class MinecraftLauncherService
             ScreenHeight = 720,
             GameLauncherName = "Lyra Viewer",
             GameLauncherVersion = "0.1.0",
+            Path = instancePath,
         };
         Process process = await launcher.BuildProcessAsync(targetVersion, option, token);
         AttachGameProcess(process);
@@ -188,7 +198,7 @@ public sealed class MinecraftLauncherService
     }
 
     private async Task<string> InstallLoaderAsync(MinecraftLauncher launcher, MinecraftPath path,
-        string gameVersion, MinecraftLoaderKind loader, CancellationToken ct)
+        string gameVersion, MinecraftLoaderKind loader, CancellationToken ct, string? loaderVersion = null)
     {
         var http = new HttpClient();
         switch (loader)
@@ -197,7 +207,9 @@ public sealed class MinecraftLauncherService
             {
                 StatusChanged?.Invoke("正在安装 Fabric…");
                 var installer = new FabricInstaller(http);
-                var installed = await installer.Install(gameVersion, path);
+                var installed = string.IsNullOrWhiteSpace(loaderVersion)
+                    ? await installer.Install(gameVersion, path)
+                    : await installer.Install(gameVersion, loaderVersion!, path);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Fabric 安装没有返回版本名。");
                 return installed;
             }
@@ -205,7 +217,9 @@ public sealed class MinecraftLauncherService
             {
                 StatusChanged?.Invoke("正在安装 Quilt…");
                 var installer = new QuiltInstaller(http);
-                var installed = await installer.Install(gameVersion, path);
+                var installed = string.IsNullOrWhiteSpace(loaderVersion)
+                    ? await installer.Install(gameVersion, path)
+                    : await installer.Install(gameVersion, loaderVersion!, path);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Quilt 安装没有返回版本名。");
                 return installed;
             }
@@ -221,7 +235,9 @@ public sealed class MinecraftLauncherService
                     InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[forge] " + line)),
                     CancellationToken = ct,
                 };
-                var installed = await new ForgeInstaller(launcher).Install(gameVersion, options);
+                var installed = string.IsNullOrWhiteSpace(loaderVersion)
+                    ? await new ForgeInstaller(launcher).Install(gameVersion, options)
+                    : await new ForgeInstaller(launcher).Install(gameVersion, loaderVersion!, options);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("Forge 安装没有返回版本名。");
                 return installed;
             }
@@ -237,7 +253,9 @@ public sealed class MinecraftLauncherService
                     InstallerOutput = new InlineProgress<string>(line => LogReceived?.Invoke("[neoforge] " + line)),
                     CancellationToken = ct,
                 };
-                var installed = await new NeoForgeInstaller(launcher).Install(gameVersion, options);
+                var installed = string.IsNullOrWhiteSpace(loaderVersion)
+                    ? await new NeoForgeInstaller(launcher).Install(gameVersion, options)
+                    : await new NeoForgeInstaller(launcher).Install(gameVersion, loaderVersion!, options);
                 if (string.IsNullOrWhiteSpace(installed)) throw new InvalidOperationException("NeoForge 安装没有返回版本名。");
                 return installed;
             }
@@ -249,9 +267,117 @@ public sealed class MinecraftLauncherService
     private async Task<string?> EnsureBaseAndJavaAsync(MinecraftLauncher launcher, string gameVersion, CancellationToken ct)
     {
         StatusChanged?.Invoke("准备原版文件与 Java 运行时（安装器需要 Java）…");
-        await launcher.InstallAsync(gameVersion, MakeFileProgress(), MakeByteProgress(), ct);
         var baseVersion = await launcher.GetVersionAsync(gameVersion, ct);
+        await InstallWithRetryAsync(launcher, baseVersion, MakeFileProgress(), MakeByteProgress(), ct);
         return launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
+    }
+
+    private static async Task InstallWithRetryAsync(MinecraftLauncher launcher, IVersion version,
+        IProgress<InstallerProgressChangedEventArgs> fileProgress, IProgress<ByteProgress> byteProgress,
+        CancellationToken ct)
+    {
+        Exception? last = null;
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                await launcher.InstallAsync(version, fileProgress, byteProgress, ct);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = ex;
+                if (attempt < 3) await Task.Delay(1000 * attempt, ct);
+            }
+        }
+        throw last ?? new InvalidOperationException("安装失败");
+    }
+
+    public static string GetInstanceDirectory(string gameDirectory, string instanceName) =>
+        Path.Combine(Path.GetFullPath(gameDirectory), "instances", SanitizeInstanceName(instanceName));
+
+    public static string SanitizeInstanceName(string name)
+    {
+        string cleaned = new string((name ?? "").Trim().Select(ch =>
+            Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray()).Trim('.', ' ');
+        if (cleaned.Length > 64) cleaned = cleaned[..64];
+        return string.IsNullOrWhiteSpace(cleaned) ? "instance" : cleaned;
+    }
+
+    public static IReadOnlyList<string> ListInstances(string gameDirectory)
+    {
+        string root = Path.Combine(Path.GetFullPath(gameDirectory), "instances");
+        if (!Directory.Exists(root)) return Array.Empty<string>();
+        return Directory.GetDirectories(root)
+            .Select(Path.GetFileName)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private MinecraftPath PrepareInstance(MinecraftPath shared, string instanceName, string versionName,
+        MinecraftLoaderKind loader, string? loaderVersion)
+    {
+        string dir = GetInstanceDirectory(shared.BasePath, instanceName);
+        Directory.CreateDirectory(dir);
+        foreach (string sub in new[] { "mods", "resourcepacks", "shaderpacks", "saves", "config" })
+            Directory.CreateDirectory(Path.Combine(dir, sub));
+        EnsureJunction(Path.Combine(dir, "assets"), shared.Assets);
+        EnsureJunction(Path.Combine(dir, "libraries"), shared.Library);
+        EnsureJunction(Path.Combine(dir, "versions"), shared.Versions);
+        try
+        {
+            if (Directory.Exists(shared.Runtime))
+                EnsureJunction(Path.Combine(dir, "runtime"), shared.Runtime);
+        }
+        catch { }
+        try
+        {
+            var meta = new
+            {
+                name = Path.GetFileName(dir),
+                version = versionName,
+                loader = loader.ToString(),
+                loaderVersion = loaderVersion ?? "",
+                createdAt = DateTimeOffset.Now,
+            };
+            File.WriteAllText(Path.Combine(dir, "instance.json"), JsonSerializer.Serialize(meta,
+                new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+        LogReceived?.Invoke("实例目录已准备：" + dir);
+        return new MinecraftPath(dir);
+    }
+
+    private void EnsureJunction(string link, string target)
+    {
+        if (Directory.Exists(link) || File.Exists(link)) return;
+        if (!Directory.Exists(target)) return;
+        try
+        {
+            var psi = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add("mklink");
+            psi.ArgumentList.Add("/J");
+            psi.ArgumentList.Add(link);
+            psi.ArgumentList.Add(target);
+            using var p = Process.Start(psi);
+            if (p == null) return;
+            p.WaitForExit(5000);
+            if (p.ExitCode != 0)
+                LogReceived?.Invoke("创建目录联接失败：" + link + " -> " + target + " (" + p.ExitCode + ")");
+        }
+        catch (Exception ex)
+        {
+            LogReceived?.Invoke("创建目录联接异常：" + ex.Message);
+        }
     }
 
     private IProgress<InstallerProgressChangedEventArgs> MakeFileProgress() => new InlineProgress<InstallerProgressChangedEventArgs>(e =>
