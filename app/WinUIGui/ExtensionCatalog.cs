@@ -90,6 +90,8 @@ namespace WinUIGui
             public string Description { get; set; } = "";
             public string Repo { get; set; } = "";
             public string Asset { get; set; } = "";
+            /// <summary>true=原生 DLL 扩展（放到 extensions-native/），false/null=HTML 扩展（放到 extensions/）。</summary>
+            public bool Native { get; set; }
             /// <summary>至少安装其中一个扩展才能安装（用于声明扩展前置条件）。</summary>
             public List<string> RequiresAny { get; set; } = new();
         }
@@ -264,6 +266,9 @@ namespace WinUIGui
                         Asset = "lyra-ext-pdf.zip", Description = "在璃鸢镜里阅读 PDF：连续翻页、页码跳转、缩放、夜间模式、放映与超分。" },
                 new() { Id = "txt", Name = "TXT 阅读器", Repo = "Lyrueyn/Lyra-Extension-txt_Reader",
                         Asset = "lyra-ext-txt.zip", Description = "在璃鸢镜里阅读 TXT：自动编码、字号行距、深浅主题与阅读位置恢复。" },
+                new() { Id = "minecraft", Name = "Minecraft 启动器", Repo = "Lyrueyn/Lyra-Extension-Minecraft",
+                        Asset = "lyra-ext-minecraft.zip", Native = true,
+                        Description = "原生 WinUI Minecraft Java 启动器扩展：CmlLib 启动核心、Fabric / Forge / NeoForge / Quilt、微软登录、Modrinth 与 .mrpack 整合包导入。" },
             };
         }
 

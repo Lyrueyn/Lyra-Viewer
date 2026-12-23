@@ -31,7 +31,7 @@ Lyrueyn/Lyra-Extension-Minecraft
   "id": "minecraft",
   "name": "Minecraft 启动器",
   "navLabel": "MC",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "entryAssembly": "LyraMinecraft.dll",
   "entryType": "LyraMinecraft.MinecraftNativeExtension",
   "nativeApiVersion": 1,
@@ -62,6 +62,7 @@ public interface INativeExtension
 
 - `nativeApiVersion` 只支持 1
 - 暂不做热卸载；关闭窗口后插件程序集保留到主程序退出
-- 原生插件需要单独下载并解压到主程序的 `extensions-native/<id>/`；独立仓库的发布 zip 结构就是该目录的根部
-- 扩展中心目前只管理 HTML 扩展，原生插件的自动安装/更新入口还没有接入
+- 扩展中心现在也管理原生扩展：`Assets/extension_catalog.json` 里带 `"native": true` 的条目会下载 Release 资产 zip 到 `extensions-native/<id>/`，并检查 GitHub 最新 Release 的版本号
+- 原生扩展只使用 Release 资产 zip，不会回退到 main 源码包（源码包不含 DLL）
+- 原生插件也可以手动下载发布 zip 后解压到主程序的 `extensions-native/<id>/`，zip 根部就是 `extension.json` 和入口 DLL
 - 原生扩展的正式界面由扩展自己实现；主程序只提供窗口、标题和基础生命周期

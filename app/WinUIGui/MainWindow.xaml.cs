@@ -2141,13 +2141,16 @@ public sealed partial class MainWindow : Window
         _extLatestFailed.Clear();
         try
         {
-            foreach (var ext in ExtensionCatalog.LoadAll())
+            var installedIds = ExtensionCatalog.LoadAll().Select(ext => ext.Id)
+                .Concat(NativeExtensionManager.Discover().Select(desc => desc.Manifest.Id))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var ext in installedIds)
             {
-                var av = AvailableExtensions.FirstOrDefault(a => string.Equals(a.Id, ext.Id, StringComparison.OrdinalIgnoreCase));
+                var av = AvailableExtensions.FirstOrDefault(a => string.Equals(a.Id, ext, StringComparison.OrdinalIgnoreCase));
                 if (av == null || string.IsNullOrEmpty(av.Repo)) continue;
                 string latestTag = await FetchLatestTagAsync(av.Repo);
-                if (latestTag.Length > 0) _extLatest[ext.Id] = latestTag;
-                else _extLatestFailed.Add(ext.Id);
+                if (latestTag.Length > 0) _extLatest[ext] = latestTag;
+                else _extLatestFailed.Add(ext);
             }
         }
         catch { }
@@ -2241,7 +2244,9 @@ public sealed partial class MainWindow : Window
         {
             ExtItemsPanel.Children.Clear();
             var installed = ExtensionCatalog.LoadAll();
+            var nativeInstalled = NativeExtensionManager.Discover();
             var installedIds = new HashSet<string>(installed.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
+            foreach (var native in nativeInstalled) installedIds.Add(native.Manifest.Id);
             bool hasQuery = !string.IsNullOrWhiteSpace(_searchQuery);
             bool showInstalled = _extFilterMode != "available";
             bool showAvailable = _extFilterMode != "installed";
@@ -2256,6 +2261,17 @@ public sealed partial class MainWindow : Window
                         !(ext.Id?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
                         continue;
                     ExtItemsPanel.Children.Add(BuildInstalledExtCard(ext));
+                    shown++;
+                }
+                foreach (var native in nativeInstalled)
+                {
+                    var m = native.Manifest;
+                    if (hasQuery &&
+                        !(m.Name?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(m.Description?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                        !(m.Id?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+                        continue;
+                    ExtItemsPanel.Children.Add(BuildInstalledNativeExtCard(native));
                     shown++;
                 }
             }
@@ -2290,9 +2306,10 @@ public sealed partial class MainWindow : Window
                     },
                 });
             }
+            int installedCount = installed.Count + nativeInstalled.Count;
             ExtStatusText.Text = hasQuery || _extFilterMode != "all"
-                ? $"当前显示 {shown} 个 · 已安装 {installed.Count} 个扩展"
-                : (installed.Count == 0 ? "尚未安装扩展" : $"已安装 {installed.Count} 个扩展");
+                ? $"当前显示 {shown} 个 · 已安装 {installedCount} 个扩展"
+                : (installedCount == 0 ? "尚未安装扩展" : $"已安装 {installedCount} 个扩展");
             if (rebuildTabs) RefreshExtensionTabs();
             if (!_extChecking && !_extCheckDone) _ = CheckExtensionUpdatesAsync();
         }
@@ -2449,6 +2466,97 @@ public sealed partial class MainWindow : Window
         var b = MakeExtCard(); b.Child = grid; return b;
     }
 
+    private UIElement BuildInstalledNativeExtCard(NativeExtensionDescriptor native)
+    {
+        var m = native.Manifest;
+        var info = new StackPanel { Spacing = 3 };
+        info.Children.Add(new TextBlock
+        {
+            Text = m.Name + "  v" + m.Version,
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 244, 250, 255)),
+            FontSize = 14,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        info.Children.Add(new TextBlock
+        {
+            Text = m.Description,
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 142, 166, 186)),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        info.Children.Add(new TextBlock
+        {
+            Text = "原生 DLL 扩展 · 独立窗口",
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 110, 231, 160)),
+            FontSize = 11,
+        });
+        var av = AvailableExtensions.FirstOrDefault(a => string.Equals(a.Id, m.Id, StringComparison.OrdinalIgnoreCase));
+        if (av != null)
+        {
+            string latest = _extLatest.TryGetValue(m.Id, out var lv) ? lv : "";
+            string updateLine = latest.Length == 0
+                ? (_extLatestFailed.Contains(m.Id) && !_extChecking ? "检查更新失败（网络或 GitHub 暂时不可用），点刷新重试" : "正在检查更新…")
+                : (IsNewerVersion(latest, m.Version) ? "发现新版本 v" + latest : "已是最新版本 v" + latest);
+            info.Children.Add(new TextBlock
+            {
+                Text = updateLine,
+                Foreground = new SolidColorBrush(latest.Length > 0 && IsNewerVersion(latest, m.Version)
+                    ? Windows.UI.Color.FromArgb(255, 255, 184, 108)
+                    : Windows.UI.Color.FromArgb(255, 127, 153, 174)),
+                FontSize = 11,
+            });
+        }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var open = MakeExtButton("打开", true);
+        open.Click += (_, _) =>
+        {
+            if (!NativeExtensionManager.Open(native, out string err))
+                ExtStatusText.Text = "打开原生扩展失败：" + err;
+        };
+        buttons.Children.Add(open);
+        if (av != null)
+        {
+            string latest = _extLatest.TryGetValue(m.Id, out var lv2) ? lv2 : "";
+            if (latest.Length == 0 || IsNewerVersion(latest, m.Version))
+            {
+                var update = MakeExtButton(latest.Length > 0 ? "更新到 v" + latest : "更新");
+                update.Click += async (_, _) => await InstallExtensionAsync(av);
+                buttons.Children.Add(update);
+            }
+        }
+        var del = MakeExtButton("删除");
+        del.Click += (_, _) => DeleteNativeExtension(native);
+        buttons.Children.Add(del);
+
+        var grid = new Grid { ColumnSpacing = 14 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var badge = MakeExtIconBadge(m.Id, m.Name);
+        Grid.SetColumn(badge, 0); grid.Children.Add(badge);
+        Grid.SetColumn(info, 1); grid.Children.Add(info);
+        Grid.SetColumn(buttons, 2); grid.Children.Add(buttons);
+        var card = MakeExtCard(); card.Child = grid; return card;
+    }
+
+    private void DeleteNativeExtension(NativeExtensionDescriptor native)
+    {
+        try
+        {
+            string dir = Path.Combine(NativeExtensionManager.RootDirectory, native.Manifest.Id);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            _extLatest.Remove(native.Manifest.Id);
+            _extCheckDone = false;
+            RefreshExtensionTabs();
+            RefreshExtensionsPage();
+            ExtStatusText.Text = "已删除原生扩展：" + native.Manifest.Name;
+        }
+        catch (Exception ex)
+        {
+            ExtStatusText.Text = "删除失败（原生扩展可能正在运行，请先关闭它的窗口）：" + ex.Message;
+        }
+    }
+
     private UIElement BuildAvailableExtCard(ExtensionCatalog.AvailableExtensionInfo av)
     {
         var info = new StackPanel { Spacing = 3 };
@@ -2521,39 +2629,50 @@ public sealed partial class MainWindow : Window
             string zip = Path.Combine(Path.GetTempPath(), "lyra_ext_" + av.Id + ".zip");
             using var http = new System.Net.Http.HttpClient();
             http.Timeout = TimeSpan.FromMinutes(10);
-            string[] urls =
-            {
-                $"https://github.com/{av.Repo}/releases/latest/download/{av.Asset}",
-                $"https://github.com/{av.Repo}/archive/refs/heads/main.zip",
-            };
+            // 原生扩展必须拿到 Release 里的二进制 zip；main 源码包没有 DLL，不能作为兜底。
+            string[] urls = av.Native
+                ? new[] { $"https://github.com/{av.Repo}/releases/latest/download/{av.Asset}" }
+                : new[]
+                {
+                    $"https://github.com/{av.Repo}/releases/latest/download/{av.Asset}",
+                    $"https://github.com/{av.Repo}/archive/refs/heads/main.zip",
+                };
             Exception? last = null;
             foreach (var url in urls)
             {
-                try
+                for (int attempt = 1; attempt <= 3; attempt++)
                 {
-                    using var resp = await http.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
-                    if (!resp.IsSuccessStatusCode) throw new Exception("HTTP " + (int)resp.StatusCode);
-                    long total = resp.Content.Headers.ContentLength ?? 0;
-                    await using var src = await resp.Content.ReadAsStreamAsync();
-                    await using var dst = File.Create(zip);
-                    byte[] buf = new byte[81920];
-                    long done = 0;
-                    while (true)
+                    try
                     {
-                        int n = await src.ReadAsync(buf);
-                        if (n <= 0) break;
-                        await dst.WriteAsync(buf.AsMemory(0, n));
-                        done += n;
-                        if (total > 0)
+                        using var resp = await http.GetAsync(url, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+                        if (!resp.IsSuccessStatusCode) throw new Exception("HTTP " + (int)resp.StatusCode);
+                        long total = resp.Content.Headers.ContentLength ?? 0;
+                        await using var src = await resp.Content.ReadAsStreamAsync();
+                        await using var dst = File.Create(zip);
+                        byte[] buf = new byte[81920];
+                        long done = 0;
+                        while (true)
                         {
-                            ExtProgress.Value = done * 100.0 / total;
-                            ExtStatusText.Text = $"正在下载 {av.Name}… {done / 1048576.0:0.0}/{total / 1048576.0:0.0} MB";
+                            int n = await src.ReadAsync(buf);
+                            if (n <= 0) break;
+                            await dst.WriteAsync(buf.AsMemory(0, n));
+                            done += n;
+                            if (total > 0)
+                            {
+                                ExtProgress.Value = done * 100.0 / total;
+                                ExtStatusText.Text = $"正在下载 {av.Name}… {done / 1048576.0:0.0}/{total / 1048576.0:0.0} MB";
+                            }
                         }
+                        last = null;
+                        break;
                     }
-                    last = null;
-                    break;
+                    catch (Exception ex)
+                    {
+                        last = ex;
+                        if (attempt < 3) await Task.Delay(700 * attempt);
+                    }
                 }
-                catch (Exception ex) { last = ex; }
+                if (last == null) break;
             }
             if (last != null) throw last;
 
@@ -2563,7 +2682,16 @@ public sealed partial class MainWindow : Window
             string? manifest = Directory.GetFiles(tmp, "extension.json", SearchOption.AllDirectories).FirstOrDefault();
             if (manifest == null) throw new Exception("扩展包里没有 extension.json");
             string srcDir = Path.GetDirectoryName(manifest)!;
-            string dest = Path.Combine(ExtensionCatalog.ExtensionsDir, av.Id);
+            if (av.Native)
+            {
+                var nativeManifest = NativeExtensionManifestReader.TryRead(srcDir)
+                    ?? throw new Exception("原生扩展的 extension.json 无效");
+                string entryPath = Path.Combine(srcDir, nativeManifest.EntryAssembly);
+                if (!File.Exists(entryPath))
+                    throw new Exception("原生扩展包缺少入口程序集：" + nativeManifest.EntryAssembly);
+            }
+            string destRoot = av.Native ? NativeExtensionManager.RootDirectory : ExtensionCatalog.ExtensionsDir;
+            string dest = Path.Combine(destRoot, av.Id);
             if (Directory.Exists(dest)) Directory.Delete(dest, true);
             Directory.CreateDirectory(dest);
             CopyDir(srcDir, dest);

@@ -96,5 +96,13 @@
         "requiresAny": [
             "editor"
         ]
+    },
+    {
+        "id": "minecraft",
+        "name": "Minecraft 启动器",
+        "repo": "Lyrueyn/Lyra-Extension-Minecraft",
+        "asset": "lyra-ext-minecraft.zip",
+        "description": "原生 WinUI Minecraft Java 启动器扩展：CmlLib 启动核心、Fabric / Forge / NeoForge / Quilt、微软登录、Modrinth 与 .mrpack 整合包导入。",
+        "native": true
     }
 ]
