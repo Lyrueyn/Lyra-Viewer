@@ -600,7 +600,10 @@ def mark_stale_running_tasks() -> dict:
 
 def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
                   hi_res: bool = True, page: int = 0, cancel_ev: Optional[threading.Event] = None) -> None:
-    def progress(p: float) -> None:
+    last_percent = 0.0
+
+    def _set_progress(percent: float) -> None:
+        nonlocal last_percent
         # 取消检查：内存哨兵（立即）优先，DB 兜底；命中即抛 _DownloadCancelled 中断下载
         if cancel_ev is not None and cancel_ev.is_set():
             raise _DownloadCancelled()
@@ -610,10 +613,17 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
             ).fetchone()
             if row and row["cancel_requested"]:
                 raise _DownloadCancelled()
+            # 进度条永不回退；100% 只留给真正完成（文件可播放、数据库已入库）时的 done。
+            percent = max(last_percent, min(99.0, max(0.0, percent)))
+            last_percent = percent
             c.execute(
                 "UPDATE download_tasks SET progress=? WHERE id=?",
-                (round(p * 100, 1), task_id),
+                (round(percent, 1), task_id),
             )
+
+    def progress(p: float) -> None:
+        # 下载阶段只占 0~90%；合并/字幕/入库等收尾阶段占最后 10%。
+        _set_progress(max(0.0, min(1.0, p)) * 90.0)
 
     try:
         with get_conn() as c:
@@ -630,6 +640,7 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
             logger.info("下载开始（非B站·通用通道）: %s  format_sel=%s", url, format_sel)
             info_out: dict = {}
             path = _download_via_ytdlp(url, format_sel, progress, info_out=info_out)
+            _set_progress(93)
             title = str(info_out.get("title") or "") or path.stem
             height = int(info_out.get("height") or 0)
             quality = "{}P".format(height) if height > 0 else ""
@@ -647,6 +658,7 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
                 "pub_time": int(info_out.get("pub_time") or 0),
                 "subtitle_path": _find_subtitle_for(path),
             }, path, quality, 0)
+            _set_progress(98)
             with get_conn() as c:
                 c.execute(
                     "UPDATE download_tasks SET status='done', progress=100, local_path=? WHERE id=?",
@@ -705,6 +717,7 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
             path = _download_via_ytdlp(url, format_sel, progress, qn, info_out=info_out)
             quality = _quality_from_height(int(info_out.get("height") or 0))
 
+        _set_progress(93)
         # ★ 必须先写视频库、再把任务标成"完成"：
         #   "完成"是给界面看的"可以刷新了"信号。反过来的话，前端一看到 done 就刷首页，
         #   而这时数据库里还没有这条视频 → 新下载的视频不会出现在首页
@@ -717,18 +730,27 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
             "pic": info.get("pic", ""),      # ★ 封面图 URL（下载时一并抓下来）
             "pub_time": int(info.get("pubdate") or 0),   # ★ 视频发布日期（B站 view.pubdate）
         }, path, quality, page)
-        # ★ 顺带抓 B 站 CC 字幕（AI 字幕也能抓；失败不影响下载）
-        try:
-            save_bilibili_subtitles(_vid_created)
-        except Exception as _se:
-            logger.warning("下载后抓 B 站字幕失败: %s", _se)
+        _set_progress(96)
+        # ★ 字幕/弹幕是下载后的附加数据，不能阻塞「下载完成」。
+        #   B 站字幕接口可能重试很久（实测这条视频卡了约 80 秒），以前用户看到 100% 后
+        #   还得等状态变 done 才能播放。现在文件入库后立刻标完成，字幕/弹幕后台补齐。
+        def _enrich_download():
+            try:
+                save_bilibili_subtitles(_vid_created)
+            except Exception as _se:
+                logger.warning("下载后抓 B 站字幕失败: %s", _se)
+            try:
+                _save_danmaku(str(path), bilibili.fetch_danmaku(cid))
+            except Exception as _de:
+                logger.warning("下载后保存弹幕失败: %s", _de)
+
+        threading.Thread(target=_enrich_download, daemon=True).start()
+        _set_progress(99)
         with get_conn() as c:
             c.execute(
                 "UPDATE download_tasks SET status='done', progress=100, local_path=? WHERE id=?",
                 (str(path), task_id),
             )
-        # 弹幕入库（零依赖）
-        _save_danmaku(str(path), bilibili.fetch_danmaku(cid))
     except _DownloadCancelled:
         logger.info("下载已取消 %s", url)
         with get_conn() as c:

@@ -341,13 +341,35 @@ def download(
         opts["ffmpeg_location"] = FFMPEG_LOCATION
 
     if progress_cb:
+        progress_state = {"files": [], "last": 0.0}
+
         def hook(d: dict[str, Any]) -> None:
-            if d.get("status") == "downloading":
+            status = d.get("status")
+            if status not in ("downloading", "finished"):
+                return
+            info = d.get("info_dict") or {}
+            fmts = info.get("requested_formats") or []
+            expected = len(fmts) if fmts else 1
+            if expected == 1:
+                fid = str(info.get("format_id") or "")
+                if "+" in fid:
+                    expected = len(fid.split("+"))
+            name = str(d.get("filename") or d.get("tmpfilename") or "")
+            files = progress_state["files"]
+            if name and name not in files:
+                files.append(name)
+            total_files = max(expected, len(files), 1)
+            idx = files.index(name) if name in files else max(0, len(files) - 1)
+            if status == "downloading":
                 total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-                if total:
-                    progress_cb(d.get("downloaded_bytes", 0) / total)
-            elif d.get("status") == "finished":
-                progress_cb(1.0)
+                frac = min(0.999, max(0.0, (d.get("downloaded_bytes", 0) / total))) if total else 0.0
+                overall = (idx + frac) / total_files
+            else:
+                overall = min(1.0, max(1, len(files)) / total_files)
+            # ★ 视频/音频分别下载时 yt-dlp 每一路都会从 0→1；按各路合并后永不回退。
+            if overall >= progress_state["last"]:
+                progress_state["last"] = overall
+                progress_cb(overall)
         opts["progress_hooks"] = [hook]
 
     def _run(o: dict[str, Any]) -> Path:

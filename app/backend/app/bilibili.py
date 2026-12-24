@@ -987,12 +987,17 @@ def download_video(bvid: str, cid: int, out_dir: Path,
         vfile = tmp / "video.m4s"
         afile = tmp / "audio.m4s"
 
-        def half(p):
+        # 视频和音频是两段独立下载：各占 45%，不能都从 0 开始报进度（此前会导致进度条 100→0）。
+        def video_progress(p):
             if progress_cb:
-                progress_cb(p * 0.9)
+                progress_cb(p * 0.45)
 
-        _download_url(stream["video_url"], vfile, half)
-        _download_url(stream["audio_url"], afile, half)
+        def audio_progress(p):
+            if progress_cb:
+                progress_cb(0.45 + p * 0.45)
+
+        _download_url(stream["video_url"], vfile, video_progress)
+        _download_url(stream["audio_url"], afile, audio_progress)
 
         # 文件名：标题 + [分P]（多P区分，避免覆盖）+ [清晰度]（不同画质共存）+ Hi-Res 标记（若音频为 FLAC 无损）
         # 必须清掉 Windows 非法字符（| : * ? " < > 等）；B站标题常含 | 会致 ffmpeg 打开输出文件失败
@@ -1019,7 +1024,7 @@ def download_video(bvid: str, cid: int, out_dir: Path,
                 raise RuntimeError(
                     "ffmpeg 合并失败：{} | 兜底(无faststart)也失败：{}".format(detail, detail2))
         if progress_cb:
-            progress_cb(1.0)
+            progress_cb(0.95)
         return dst, stream
     finally:
         import shutil
