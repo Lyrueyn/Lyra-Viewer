@@ -849,7 +849,8 @@ def get_playurl(bvid: str, cid: int, qn: int = 120, hi_res: bool = True) -> dict
     raise RuntimeError("该视频无可用 DASH 流（可能需登录或视频受限）")
 
 
-def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 1024) -> None:
+def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 128 * 1024,
+                  min_bytes_per_sec: float = 128 * 1024.0) -> None:
     """下载 B 站流媒体。**必须使用有限长度的 Range 请求**。
 
     2026-12 B 站 Akamai 节点开始拒绝 `Range: bytes=0-` 的开放式 Range 和不带 Range 的整文件 GET
@@ -863,7 +864,29 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
     def _open(start: int, end: int):
         h = dict(base_headers)
         h["Range"] = "bytes={}-{}".format(start, end)
-        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=45)
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=20)
+
+    class _Pace:
+        """连续 6 秒平均速度低于阈值就放弃零依赖通道，交给 yt-dlp 兜底。
+
+        2026-12-24 实测 B 站 CDN 出现 20~30 KB/s 的缓慢长连接；旧逻辑没有超时/速度保护，
+        用户会看到进度条停在 0~1% 几十分钟。现在宁可 6~20 秒内识别并换路。
+        """
+        def __init__(self):
+            self.start = time.monotonic()
+            self.done = 0
+
+        def feed(self, done: int) -> None:
+            now = time.monotonic()
+            elapsed = now - self.start
+            if elapsed < 6.0 or done - self.done < 64 * 1024:
+                return
+            rate = (done - self.done) / elapsed
+            if rate < min_bytes_per_sec:
+                raise RuntimeError(
+                    "零依赖通道下载过慢（{:.0f} KB/s），自动切换 yt-dlp".format(rate / 1024.0))
+            self.start = now
+            self.done = done
 
     # 1) 探测总长度（有限 Range；同时拿到 200 的服务器则直接流式写整包）
     total = None
@@ -872,11 +895,13 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
             if getattr(r, "status", 206) == 200:
                 with open(dest, "wb") as f:
                     done = 0
+                    pace = _Pace()
                     while True:
                         b = r.read(chunk)
                         if not b:
                             break
                         f.write(b); done += len(b)
+                        pace.feed(done)
                         if progress_cb:
                             progress_cb(done / (done + 1))
                 return
@@ -925,14 +950,17 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
                 raise
             with r:
                 if getattr(r, "status", 206) == 200:
+                    pace = _Pace()
                     while True:
                         b = r.read(chunk)
                         if not b:
                             break
                         f.write(b); done += len(b); wrote += len(b)
+                        pace.feed(done)
                         if progress_cb:
                             progress_cb(min(1.0, done / total) if total else done / (done + 1))
                     return
+                pace = _Pace()
                 while True:
                     try:
                         b = r.read(chunk)
@@ -942,6 +970,7 @@ def _download_url(url: str, dest: Path, progress_cb=None, chunk: int = 1024 * 10
                     if not b:
                         break
                     f.write(b); wrote += len(b); done += len(b)
+                    pace.feed(done)
                     if progress_cb:
                         progress_cb(min(1.0, done / total) if total else done / (done + 1))
             if wrote > 0:
