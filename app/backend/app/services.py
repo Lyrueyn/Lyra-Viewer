@@ -676,6 +676,7 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
         # ① 有完整 Cookie → 零依赖通道（fourk=1 + wbi 风控参数，能拿大会员 4K/1080p+）
         # ② 无 Cookie → yt-dlp 免登录（1080p）
         # ③ 均失败 → 另一通道兜底
+        info_out: dict = {}
         if get_cookie():
             try:
                 path, stream = bilibili.download_video(bvid, cid, DOWNLOAD_DIR, progress,
@@ -696,11 +697,13 @@ def _run_download(task_id: int, url: str, format_sel: str, qn: int = 120,
                 raise
             except Exception as e:
                 logger.warning("零依赖下载失败，改用 yt-dlp: %s", e)
-                path = _download_via_ytdlp(url, format_sel, progress, qn)
-                quality = ""
+                path = _download_via_ytdlp(url, format_sel, progress, qn, info_out=info_out)
+                # B 站走 yt-dlp 兜底时以前把 quality 写成空 → 播放器显示「未知画质」。
+                # 用 yt-dlp 拿到的真实视频高度补回标准画质标签。
+                quality = _quality_from_height(int(info_out.get("height") or 0))
         else:
-            path = _download_via_ytdlp(url, format_sel, progress, qn)
-            quality = ""
+            path = _download_via_ytdlp(url, format_sel, progress, qn, info_out=info_out)
+            quality = _quality_from_height(int(info_out.get("height") or 0))
 
         # ★ 必须先写视频库、再把任务标成"完成"：
         #   "完成"是给界面看的"可以刷新了"信号。反过来的话，前端一看到 done 就刷首页，
@@ -1070,7 +1073,7 @@ def _download_via_ytdlp(url: str, format_sel: str, progress, qn: Optional[int] =
     cookie_str = get_cookie() if is_bili else ""
     if cookie_str:
         return downloader.download(url, DOWNLOAD_DIR, format_sel, progress,
-                                   cookies=cookie_str)
+                                   cookies=cookie_str, info_out=info_out)
     if not is_bili:
         # 非 B 站（YouTube 等）：用「YouTube 登录窗口」抓来的标准 cookie 文件；没有就免登录下
         return downloader.download(url, DOWNLOAD_DIR, format_sel, progress,
@@ -1078,12 +1081,12 @@ def _download_via_ytdlp(url: str, format_sel: str, progress, qn: Optional[int] =
     browser = _detect_browser()
     try:
         return downloader.download(url, DOWNLOAD_DIR, format_sel, progress,
-                                   cookies_from_browser=browser)
+                                   cookies_from_browser=browser, info_out=info_out)
     except Exception as e:
         if browser and "cookie" in str(e).lower():
             logger.warning("浏览器 cookie 读取失败（浏览器运行中？），免登录重试: %s", e)
             return downloader.download(url, DOWNLOAD_DIR, format_sel, progress,
-                                       cookies_from_browser=None)
+                                       cookies_from_browser=None, info_out=info_out)
         raise
 
 
@@ -1871,42 +1874,63 @@ def _quality_from_height(h: int) -> str:
 
 
 def _backfill_local_quality() -> None:
-    """老的非 B 站视频（bvid=''）quality 为空时，用 ffprobe 读高度回填「360P」这类标签。
+    """quality 为空时探测本地视频真实高度并回填画质标签。
 
-    ★ 用户反馈：YouTube 视频在首页显示"未知画质" —— 因为早期通用下载入库时没写 quality。
-      新下载的已经会写；这里把历史记录补上。
+    ★ 2026-12-24：B 站视频走 yt-dlp 兜底时质量写空，旧逻辑又只回填 bvid='' 的记录，
+      导致播放器画质下拉出现「未知画质」。现在 B 站和通用视频都补。
+    ★ 自带 ffprobe.exe 损坏时改用 ffmpeg -i 的 stderr 解析分辨率。
     """
     try:
         import json as _json
         from . import ffmpeg_tools as _ff
         probe = _ff.find_ffprobe(None, required=False)
-        if not probe:
+        ffmpeg = _ff.find_ffmpeg(required=False)
+        if not probe and not ffmpeg:
             return
         with get_conn() as c:
             rows = c.execute(
-                "SELECT id, local_path FROM videos WHERE (bvid IS NULL OR bvid='') "
-                "AND (quality IS NULL OR quality='') LIMIT 200"
+                "SELECT id, local_path FROM videos WHERE (quality IS NULL OR quality='') LIMIT 500"
             ).fetchall()
         for r in rows:
             p = str(r["local_path"] or "")
             if not p or not Path(p).exists():
                 continue
+            h = 0
             try:
-                rr = subprocess.run(
-                    [probe, "-v", "error", "-select_streams", "v:0",
-                     "-show_entries", "stream=height", "-of", "json", p],
-                    capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace",
-                )
-                data = _json.loads(rr.stdout or "{}")
-                streams = data.get("streams") or []
-                h = int(streams[0].get("height") or 0) if streams else 0
-                q = _quality_from_height(h)
-                if q:
+                if probe:
+                    rr = subprocess.run(
+                        [probe, "-v", "error", "-select_streams", "v:0",
+                         "-show_entries", "stream=height", "-of", "json", p],
+                        capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace",
+                    )
+                    if rr.returncode == 0:
+                        data = _json.loads(rr.stdout or "{}")
+                        streams = data.get("streams") or []
+                        h = int(streams[0].get("height") or 0) if streams else 0
+            except Exception:
+                pass
+            if h <= 0 and ffmpeg:
+                try:
+                    rr = subprocess.run(
+                        [ffmpeg, "-hide_banner", "-i", p],
+                        capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace",
+                    )
+                    for line in ((rr.stderr or "") + "\n" + (rr.stdout or "")).splitlines():
+                        if "Stream #" in line and "Video:" in line:
+                            m = re.search(r"(\d{2,4})x(\d{2,4})", line)
+                            if m:
+                                h = int(m.group(2))
+                                break
+                except Exception:
+                    pass
+            q = _quality_from_height(h)
+            if q:
+                try:
                     with get_conn() as c2:
                         c2.execute("UPDATE videos SET quality=? WHERE id=?", (q, r["id"]))
                     logger.info("画质回填: video_id=%s → %s（height=%s）", r["id"], q, h)
-            except Exception:
-                continue
+                except Exception:
+                    continue
     except Exception as e:
         logger.warning("画质回填失败: %s", e)
 
@@ -1982,8 +2006,8 @@ def list_videos() -> dict:
     if _order:
         _idx = {id(v): i for i, v in enumerate(out)}
         out.sort(key=lambda v: (_order.get(v.get("order_key") or "", 10 ** 9), _idx[id(v)]))
-    if any(not (v.get("quality") or "") for v in out if not v.get("bvid")):
-        threading.Thread(target=_backfill_local_quality, daemon=True).start()   # 老 YouTube/本地视频补画质标签
+    if any(not (v.get("quality") or "") for v in out):
+        threading.Thread(target=_backfill_local_quality, daemon=True).start()   # 缺失画质标签的历史记录回填
     if any(not v.get("cover_path") for v in out):
         threading.Thread(target=_backfill_covers, daemon=True).start()   # 内部有节流，立即返回
     return {"videos": out}
